@@ -1,0 +1,932 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------------------
+    // 1. GLOBAL DEFAULT-DENY SAFETY NET
+    // -----------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. HARDENED PRIMITIVE HELPERS
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNumber(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is number && data[field] >= 0);
+    }
+
+    function isOptList(data, field, maxLen) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxLen);
+    }
+
+    function isSafeHttpUrl(val) {
+      return val is string && val.size() <= 600 && (val.size() == 0 || val.matches('^https?://.*'));
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidTime24(val) {
+      return val is string && val.size() == 5 && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidRole(role) {
+      return role in [
+        'SUPER_ADMIN',
+        'MANAGER',
+        'RECEPTIONIST',
+        'MASSAGE_OPERATOR',
+        'WELLNESS_OPERATOR',
+        'NAIL_TECHNICIAN',
+        'MENS_GROOMING_OPERATOR',
+        'ACCOUNTANT'
+      ];
+    }
+
+    function isTerminalBookingStatus(status) {
+      return status in ['CANCELLED', 'COMPLETED', 'NO_SHOW'];
+    }
+
+    // Bootstrapped initial Super Admin (verified lowercase email only — never trusts unverified claims)
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser() && authEmailLower() == 'thefeeddaily9@gmail.com';
+    }
+
+    function hasActiveStaffDoc() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    function staffRole() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin()
+        || (hasActiveStaffDoc() && staffRole() == 'SUPER_ADMIN');
+    }
+
+    function isManagerOrAdmin() {
+      return isSuperAdmin()
+        || (hasActiveStaffDoc() && staffRole() in ['MANAGER', 'SUPER_ADMIN']);
+    }
+
+    function isReceptionOrAbove() {
+      return isSuperAdmin()
+        || (hasActiveStaffDoc() && staffRole() in ['RECEPTIONIST', 'MANAGER', 'SUPER_ADMIN']);
+    }
+
+    function isFinanceAuthorized() {
+      return isSuperAdmin()
+        || (hasActiveStaffDoc() && staffRole() in ['ACCOUNTANT', 'MANAGER', 'SUPER_ADMIN']);
+    }
+
+    function isActiveOperator() {
+      return hasActiveStaffDoc() && staffRole() in [
+        'MASSAGE_OPERATOR',
+        'WELLNESS_OPERATOR',
+        'NAIL_TECHNICIAN',
+        'MENS_GROOMING_OPERATOR'
+      ];
+    }
+
+    function isAnyActiveStaff() {
+      return isSuperAdmin() || hasActiveStaffDoc();
+    }
+
+    function hasStaffPermission(perm) {
+      return isSuperAdmin()
+        || (
+          hasActiveStaffDoc()
+          && ('permissions' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data)
+          && perm in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.permissions
+        );
+    }
+
+    function canReadAllOrders() {
+      return isReceptionOrAbove()
+        || isFinanceAuthorized()
+        || hasStaffPermission('view_orders')
+        || hasStaffPermission('manage_orders');
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. VALIDATION BLUEPRINTS (CALLED ON BOTH CREATE AND UPDATE)
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'emailNormalized', 'emailVerified',
+          'preferredLanguage', 'accountType', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'firstName', 'lastName', 'email', 'emailNormalized',
+          'emailVerified', 'photoURL', 'phoneNumber', 'phoneNumberNormalized',
+          'phoneVerified', 'provider', 'providerUserId', 'preferredLanguage',
+          'accountType', 'status', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && data.uid == uid
+        && isOptString(data, 'displayName', 120)
+        && isOptString(data, 'firstName', 80)
+        && isOptString(data, 'lastName', 80)
+        && data.email is string && data.email.size() <= 200
+        && data.emailNormalized is string && data.emailNormalized.size() <= 200
+        && data.emailVerified is bool
+        && isOptString(data, 'photoURL', 600)
+        && (!('photoURL' in data) || data.photoURL == null || isSafeHttpUrl(data.photoURL))
+        && isOptString(data, 'phoneNumber', 32)
+        && isOptString(data, 'phoneNumberNormalized', 24)
+        && (!('phoneVerified' in data) || data.phoneVerified is bool)
+        && (!('provider' in data) || data.provider in ['google.com', 'phone'])
+        && isOptString(data, 'providerUserId', 128)
+        && data.preferredLanguage in ['en', 'am', 'fr', 'ar']
+        && data.accountType in ['CUSTOMER', 'STAFF', 'ADMIN']
+        && data.status in ['ACTIVE', 'SUSPENDED', 'DEACTIVATED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidCustomerPreferences(data, uid) {
+      return data.keys().hasAll(['uid', 'quietArrival', 'appointmentReminders', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'quietArrival', 'appointmentReminders', 'warmTowelNote', 'updatedAt'])
+        && data.uid == uid
+        && data.quietArrival is bool
+        && data.appointmentReminders is bool
+        && isOptString(data, 'warmTowelNote', 400)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'emailNormalized', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'emailNormalized', 'photoURL',
+          'role', 'permissions', 'assignedServices', 'department', 'status',
+          'invitationId', 'createdAt', 'updatedAt', 'activatedAt', 'lastActiveAt'
+        ])
+        && data.uid == uid
+        && isOptString(data, 'displayName', 120)
+        && data.email is string && data.email.size() <= 200
+        && data.emailNormalized is string && data.emailNormalized.size() <= 200
+        && isOptString(data, 'photoURL', 600)
+        && isValidRole(data.role)
+        && isOptList(data, 'permissions', 40)
+        && isOptList(data, 'assignedServices', 40)
+        && isOptString(data, 'department', 80)
+        && data.status in ['INVITED', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED']
+        && isOptString(data, 'invitationId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('activatedAt' in data) || data.activatedAt == null || data.activatedAt is timestamp)
+        && (!('lastActiveAt' in data) || data.lastActiveAt == null || data.lastActiveAt is timestamp);
+    }
+
+    function isValidStaffInvitation(data) {
+      return data.keys().hasAll(['emailNormalized', 'role', 'status', 'invitedBy', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly([
+          'emailNormalized', 'role', 'permissions', 'assignedServices', 'department',
+          'status', 'invitedBy', 'createdAt', 'expiresAt', 'acceptedAt', 'acceptedByUid'
+        ])
+        && data.emailNormalized is string && data.emailNormalized.size() >= 3 && data.emailNormalized.size() <= 200
+        && isValidRole(data.role)
+        && isOptList(data, 'permissions', 40)
+        && isOptList(data, 'assignedServices', 40)
+        && isOptString(data, 'department', 80)
+        && data.status in ['PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED']
+        && data.invitedBy is string && data.invitedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp
+        && (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp)
+        && isOptString(data, 'acceptedByUid', 128);
+    }
+
+    function isValidRoleDoc(data, roleId) {
+      return data.keys().hasAll(['roleId', 'name', 'permissions', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['roleId', 'name', 'description', 'permissions', 'active', 'protected', 'updatedAt'])
+        && data.roleId == roleId
+        && data.name is string && data.name.size() <= 80
+        && isOptString(data, 'description', 300)
+        && data.permissions is list && data.permissions.size() <= 40
+        && data.active is bool
+        && (!('protected' in data) || data.protected is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['name', 'slug', 'category', 'active', 'onlineBookingEnabled', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'slug', 'category', 'description', 'shortDescription', 'imageURL',
+          'gallery', 'priceETB', 'durationMinutes', 'depositPercentage', 'minimumDepositETB',
+          'requiredResourceTypes', 'assignedStaffRoles', 'onlineBookingEnabled', 'active',
+          'displayOrder', 'translations', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.slug is string && data.slug.size() <= 120
+        && data.category is string && data.category.size() <= 64
+        && isOptString(data, 'description', 2000)
+        && isOptString(data, 'shortDescription', 400)
+        && isOptString(data, 'imageURL', 600)
+        && (!('imageURL' in data) || data.imageURL == null || isSafeHttpUrl(data.imageURL))
+        && isOptList(data, 'gallery', 20)
+        && isOptNumber(data, 'priceETB')
+        && isOptNumber(data, 'durationMinutes')
+        && isOptNumber(data, 'depositPercentage')
+        && (!('depositPercentage' in data) || data.depositPercentage == null || data.depositPercentage <= 100)
+        && isOptNumber(data, 'minimumDepositETB')
+        && isOptList(data, 'requiredResourceTypes', 12)
+        && isOptList(data, 'assignedStaffRoles', 12)
+        && data.onlineBookingEnabled is bool
+        && data.active is bool
+        && isOptNumber(data, 'displayOrder')
+        && (!('translations' in data) || data.translations is map)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResource(data) {
+      return data.keys().hasAll(['name', 'type', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'type', 'capacity', 'location', 'active', 'description', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type is string && data.type.size() <= 64
+        && isOptNumber(data, 'capacity')
+        && isOptString(data, 'location', 120)
+        && data.active is bool
+        && isOptString(data, 'description', 500)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffSchedule(data) {
+      return data.keys().hasAll(['staffUid', 'workingDate', 'startTime', 'endTime', 'availabilityStatus', 'updatedAt'])
+        && data.keys().hasOnly(['staffUid', 'workingDate', 'startTime', 'endTime', 'breaks', 'availabilityStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.staffUid)
+        && isValidIsoDate(data.workingDate)
+        && isValidTime24(data.startTime)
+        && isValidTime24(data.endTime)
+        && isOptList(data, 'breaks', 10)
+        && data.availabilityStatus in ['AVAILABLE', 'OFF', 'LEAVE', 'SUSPENDED']
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingReference', 'customerUid', 'bookingDate', 'startTime', 'endTime',
+          'bookingSource', 'bookingStatus', 'paymentStatus', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingReference', 'customerUid', 'customerNameSnapshot', 'customerPhoneSnapshot',
+          'customerEmailSnapshot', 'serviceIds', 'serviceNameSnapshots', 'bookingDate',
+          'startTime', 'endTime', 'assignedStaffUids', 'resourceIds', 'bookingSource',
+          'bookingStatus', 'paymentStatus', 'priceETB', 'depositRequiredETB',
+          'amountPaidETB', 'remainingBalanceETB', 'customerNotes', 'internalNotes',
+          'isGroupBooking', 'bookingAudience', 'participantCount', 'participants',
+          'idempotencyKey',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.bookingReference is string && data.bookingReference.size() <= 48
+        && isValidId(data.customerUid)
+        && isOptString(data, 'customerNameSnapshot', 120)
+        && isOptString(data, 'customerPhoneSnapshot', 32)
+        && isOptString(data, 'customerEmailSnapshot', 200)
+        && isOptList(data, 'serviceIds', 10)
+        && isOptList(data, 'serviceNameSnapshots', 10)
+        && isValidIsoDate(data.bookingDate)
+        && isValidTime24(data.startTime)
+        && isValidTime24(data.endTime)
+        && isOptList(data, 'assignedStaffUids', 10)
+        && isOptList(data, 'resourceIds', 10)
+        && (!('isGroupBooking' in data) || data.isGroupBooking is bool)
+        && (!('bookingAudience' in data) || data.bookingAudience in ['JUST_ME', 'ME_AND_ANOTHER', 'OTHER_PEOPLE'])
+        && (!('participantCount' in data) || (data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 12))
+        && isOptList(data, 'participants', 12)
+        && isOptString(data, 'idempotencyKey', 128)
+        && data.bookingSource in ['ONLINE', 'PHONE', 'WALK_IN', 'ADMIN']
+        && data.bookingStatus in [
+          'PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN',
+          'IN_SERVICE', 'COMPLETED', 'CANCELLED', 'NO_SHOW'
+        ]
+        && data.paymentStatus in [
+          'UNPAID', 'PENDING', 'DEPOSIT_PAID', 'PARTIALLY_PAID',
+          'PAID', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'
+        ]
+        && isOptNumber(data, 'priceETB')
+        && isOptNumber(data, 'depositRequiredETB')
+        && isOptNumber(data, 'amountPaidETB')
+        && isOptNumber(data, 'remainingBalanceETB')
+        && isOptString(data, 'customerNotes', 500)
+        && isOptString(data, 'internalNotes', 1000)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessSettings(data) {
+      return data.keys().hasAll(['businessName', 'currency', 'timezone', 'updatedAt'])
+        && data.keys().hasOnly([
+          'businessName', 'location', 'currency', 'timezone', 'supportedLanguages',
+          'openingHours', 'contactInformation', 'bookingPolicy', 'depositPolicy',
+          'cancellationPolicy', 'updatedAt'
+        ])
+        && data.businessName is string && data.businessName.size() <= 120
+        && isOptString(data, 'location', 240)
+        && data.currency == 'ETB'
+        && data.timezone == 'Africa/Addis_Ababa'
+        && isOptList(data, 'supportedLanguages', 8)
+        && isOptList(data, 'openingHours', 7)
+        && (!('contactInformation' in data) || data.contactInformation is map)
+        && isOptString(data, 'bookingPolicy', 2000)
+        && isOptString(data, 'depositPolicy', 2000)
+        && isOptString(data, 'cancellationPolicy', 2000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWebsiteContent(data) {
+      return data.keys().hasAll(['heroHeading', 'googleMapsUrl', 'updatedAt'])
+        && data.keys().hasOnly([
+          'heroEyebrow', 'heroHeading', 'heroSubheading', 'introHeading', 'introBody',
+          'promotionBanner', 'contactPhone', 'contactWhatsApp', 'contactEmail',
+          'googleMapsUrl', 'locationLabel', 'constructionNote', 'socialLinks',
+          'centerPhotos', 'openingHours', 'updatedAt'
+        ])
+        && isOptString(data, 'heroEyebrow', 120)
+        && data.heroHeading is string && data.heroHeading.size() <= 200
+        && isOptString(data, 'heroSubheading', 600)
+        && isOptString(data, 'introHeading', 200)
+        && isOptString(data, 'introBody', 2000)
+        && isOptString(data, 'promotionBanner', 240)
+        && isOptString(data, 'contactPhone', 40)
+        && isOptString(data, 'contactWhatsApp', 40)
+        && isOptString(data, 'contactEmail', 200)
+        && data.googleMapsUrl is string && data.googleMapsUrl.size() <= 400
+        && isSafeHttpUrl(data.googleMapsUrl)
+        && isOptString(data, 'locationLabel', 240)
+        && isOptString(data, 'constructionNote', 600)
+        && (!('socialLinks' in data) || data.socialLinks is map)
+        && isOptList(data, 'centerPhotos', 50)
+        && isOptList(data, 'openingHours', 7)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'slug', 'status', 'active', 'trackInventory', 'reservedQuantity', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'slug', 'shortDescription', 'description', 'categoryId', 'sku', 'images',
+          'priceETB', 'compareAtPriceETB', 'status', 'active', 'trackInventory',
+          'stockQuantity', 'reservedQuantity', 'lowStockThreshold', 'variants',
+          'cosmeticInformation', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+          'publishedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120
+        && isOptString(data, 'shortDescription', 400)
+        && isOptString(data, 'description', 4000)
+        && isOptString(data, 'categoryId', 128)
+        && isOptString(data, 'sku', 64)
+        && isOptList(data, 'images', 12)
+        && isOptNumber(data, 'priceETB')
+        && isOptNumber(data, 'compareAtPriceETB')
+        && data.status in ['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED']
+        && data.active is bool
+        && (data.status != 'ARCHIVED' || data.active == false)
+        && data.trackInventory is bool
+        && isOptNumber(data, 'stockQuantity')
+        && data.reservedQuantity is number && data.reservedQuantity >= 0
+        && isOptNumber(data, 'lowStockThreshold')
+        && isOptList(data, 'variants', 20)
+        && (!('cosmeticInformation' in data) || data.cosmeticInformation is map)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp
+        && isOptString(data, 'createdBy', 128)
+        && isOptString(data, 'updatedBy', 128)
+        && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp);
+    }
+
+    function isValidProductCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'active', 'displayOrder', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'slug', 'description', 'image', 'imageStoragePath',
+          'displayOrder', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80
+        && isOptString(data, 'description', 400)
+        && isOptString(data, 'image', 600)
+        && (!('image' in data) || data.image == null || isSafeHttpUrl(data.image))
+        && isOptString(data, 'imageStoragePath', 240)
+        && data.displayOrder is number && data.displayOrder >= 0
+        && data.active is bool
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCart(data, uid) {
+      return data.keys().hasAll(['customerUid', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['customerUid', 'items', 'updatedAt'])
+        && data.customerUid == uid
+        && data.items is list && data.items.size() <= 50
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopSettings(data) {
+      return data.keys().hasAll([
+          'shopEnabled', 'currency', 'deliveryEnabled', 'collectionEnabled',
+          'cashOnCollectionEnabled', 'reservationExpiryMinutes', 'inventoryPolicy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopEnabled', 'currency', 'deliveryEnabled', 'collectionEnabled',
+          'deliveryFeeETB', 'minimumOrderETB', 'collectionLocation',
+          'cashOnCollectionEnabled', 'reservationExpiryMinutes', 'checkoutPolicy',
+          'inventoryPolicy', 'customerPurchasePolicy', 'updatedAt'
+        ])
+        && data.shopEnabled is bool
+        && data.currency == 'ETB'
+        && data.deliveryEnabled is bool
+        && data.collectionEnabled is bool
+        && isOptNumber(data, 'deliveryFeeETB')
+        && isOptNumber(data, 'minimumOrderETB')
+        && isOptString(data, 'collectionLocation', 240)
+        && data.cashOnCollectionEnabled is bool
+        && data.reservationExpiryMinutes is number
+        && data.reservationExpiryMinutes >= 5 && data.reservationExpiryMinutes <= 1440
+        && isOptString(data, 'checkoutPolicy', 1500)
+        && data.inventoryPolicy in ['RESERVE_THEN_DEDUCT', 'DEDUCT_ON_ORDER']
+        && isOptString(data, 'customerPurchasePolicy', 1500)
+        && data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. COLLECTION RULES (ALL 27 BLUEPRINT COLLECTIONS)
+    // -----------------------------------------------------------------------
+
+    // Users (PII strictly isolated to owner or reception+/admin)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isReceptionOrAbove());
+      allow list: if isReceptionOrAbove();
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().accountType == 'CUSTOMER'
+        && incoming().status == 'ACTIVE'
+        && incoming().emailVerified == request.auth.token.email_verified
+        && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            isOwner(uid)
+            && incoming().accountType == existing().accountType
+            && incoming().status == existing().status
+            && incoming().emailVerified == request.auth.token.email_verified
+            // Owner may NEVER spoof phoneVerified: false -> true.
+            // Owner MAY reset true -> false ONLY when updating phoneNumber.
+            && (
+              incoming().phoneVerified == existing().phoneVerified
+              || (
+                existing().phoneVerified == true
+                && incoming().phoneVerified == false
+                && incoming().phoneNumber != existing().phoneNumber
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'firstName', 'lastName', 'email', 'emailNormalized',
+              'emailVerified', 'photoURL', 'phoneNumber', 'phoneNumberNormalized',
+              'phoneVerified', 'provider', 'providerUserId', 'preferredLanguage',
+              'updatedAt', 'lastLoginAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // Customer preferences (strictly owner only)
+    match /customerPreferences/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidCustomerPreferences(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidCustomerPreferences(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'quietArrival', 'appointmentReminders', 'warmTowelNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+
+    // Staff directory (separate from customer profiles; no self-promotion)
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isManagerOrAdmin() || isReceptionOrAbove());
+      allow list: if isReceptionOrAbove();
+      allow create: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidStaffProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidStaffProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // Staff invitations (matched strictly by verified lowercase email for invited user, managed by Super Admin)
+    match /staffInvitations/{invitationId} {
+      allow get: if isValidId(invitationId) && (
+        isSuperAdmin() ||
+        (isVerifiedUser() && existing().emailNormalized == authEmailLower())
+      );
+      allow list: if isSuperAdmin()
+        || (isVerifiedUser() && existing().emailNormalized == authEmailLower());
+      allow create: if isValidId(invitationId)
+        && isSuperAdmin()
+        && isValidStaffInvitation(incoming())
+        && incoming().status == 'PENDING'
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().expiresAt > request.time;
+      allow update: if isValidId(invitationId)
+        && isSuperAdmin()
+        && isValidStaffInvitation(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().emailNormalized == existing().emailNormalized
+        && incoming().invitedBy == existing().invitedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'role', 'permissions', 'assignedServices', 'department', 'expiresAt'
+        ]);
+      allow delete: if isValidId(invitationId) && isSuperAdmin();
+    }
+
+    // Role definitions (Super Admin writes only; protected roles cannot be deactivated or unprotected by client)
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isAnyActiveStaff();
+      allow list: if isManagerOrAdmin();
+      allow create: if isValidId(roleId)
+        && isSuperAdmin()
+        && isValidRoleDoc(incoming(), roleId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roleId)
+        && isSuperAdmin()
+        && isValidRoleDoc(incoming(), roleId)
+        && incoming().updatedAt == request.time
+        && (
+          !('protected' in existing())
+          || existing().protected != true
+          || (incoming().active == true && incoming().protected == true)
+        );
+      allow delete: if isValidId(roleId) && isSuperAdmin() && (!('protected' in existing()) || existing().protected != true);
+    }
+
+    // Public services catalog (no invented prices required — nullable fields allowed)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().active == true || isAnyActiveStaff());
+      allow list: if existing().active == true || isAnyActiveStaff();
+      allow create: if isValidId(serviceId)
+        && isManagerOrAdmin()
+        && isValidService(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(serviceId)
+        && isManagerOrAdmin()
+        && isValidService(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isSuperAdmin();
+    }
+
+    // Public service categories
+    match /serviceCategories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if existing().active == true || isAnyActiveStaff();
+      allow create, update: if isValidId(categoryId)
+        && isManagerOrAdmin()
+        && incoming().keys().hasAll(['name', 'active', 'updatedAt'])
+        && incoming().keys().hasOnly(['name', 'slug', 'description', 'displayOrder', 'active', 'updatedAt'])
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
+        && incoming().active is bool
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
+    }
+
+    // Physical resources (rooms, chambers, stations, chairs)
+    match /resources/{resourceId} {
+      allow get: if isValidId(resourceId) && isAnyActiveStaff();
+      allow list: if isAnyActiveStaff();
+      allow create, update: if isValidId(resourceId)
+        && isManagerOrAdmin()
+        && isValidResource(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(resourceId) && isSuperAdmin();
+    }
+
+    // Staff schedules (strict 24-hour HH:mm)
+    match /staffSchedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && (
+        isReceptionOrAbove() ||
+        (isVerifiedUser() && existing().staffUid == request.auth.uid)
+      );
+      allow list: if isReceptionOrAbove()
+        || (isVerifiedUser() && existing().staffUid == request.auth.uid);
+      allow create, update: if isValidId(scheduleId)
+        && isManagerOrAdmin()
+        && isValidStaffSchedule(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(scheduleId) && isManagerOrAdmin();
+    }
+
+    // Bookings (Phase 2 schema & security ready; full reservation transactions in Phase 3)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isReceptionOrAbove() ||
+        (isVerifiedUser() && existing().customerUid == request.auth.uid) ||
+        (isActiveOperator() && request.auth.uid in existing().assignedStaffUids)
+      );
+      allow list: if isReceptionOrAbove()
+        || (isVerifiedUser() && existing().customerUid == request.auth.uid)
+        || (isActiveOperator() && request.auth.uid in existing().assignedStaffUids);
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isReceptionOrAbove() ||
+          (
+            incoming().customerUid == request.auth.uid
+            && incoming().bookingSource == 'ONLINE'
+            && incoming().paymentStatus in ['UNPAID', 'PENDING']
+            && (!('amountPaidETB' in incoming()) || incoming().amountPaidETB == null || incoming().amountPaidETB == 0)
+            && incoming().bookingStatus in ['PENDING', 'PENDING_PAYMENT']
+          )
+        );
+      allow update: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().customerUid == existing().customerUid
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().updatedAt == request.time
+        // Terminal booking statuses are locked unless Super Admin intervenes
+        && (!isTerminalBookingStatus(existing().bookingStatus) || isSuperAdmin())
+        && (
+          isReceptionOrAbove() ||
+          (
+            isActiveOperator()
+            && request.auth.uid in existing().assignedStaffUids
+            && incoming().bookingStatus in ['CHECKED_IN', 'IN_SERVICE', 'COMPLETED', 'NO_SHOW']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['bookingStatus', 'internalNotes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bookingId) && isSuperAdmin();
+    }
+
+    // Payments (operators CANNOT read business-wide financials)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isFinanceAuthorized() ||
+        (isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isFinanceAuthorized()
+        || (isVerifiedUser() && existing().customerUid == request.auth.uid);
+      allow create, update, delete: if false; // Trusted backend / Phase 4 payment functions only
+    }
+
+    // Payment webhook events (strictly backend-only writes; finance/admin reads)
+    match /paymentEvents/{eventId} {
+      allow get: if isValidId(eventId) && isFinanceAuthorized();
+      allow list: if isFinanceAuthorized();
+      allow create, update, delete: if false;
+    }
+
+    // Refunds (customer sees own, finance/admin manages)
+    match /refunds/{refundId} {
+      allow get: if isValidId(refundId) && (
+        isFinanceAuthorized() ||
+        (isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isFinanceAuthorized()
+        || (isVerifiedUser() && existing().customerUid == request.auth.uid);
+      allow create, update, delete: if false; // Trusted backend / Phase 4 only
+    }
+
+    // Audit logs (NEVER directly writable or editable by clients!)
+    match /auditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isManagerOrAdmin();
+      allow list: if isManagerOrAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Public business configuration (businessSettings/main)
+    match /businessSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isValidId(settingId)
+        && isSuperAdmin()
+        && isValidBusinessSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Public CMS website content (copy, Maps link, social links, gallery metadata)
+    match /websiteContent/{contentId} {
+      allow get: if isValidId(contentId);
+      allow list: if isManagerOrAdmin();
+      allow create, update: if isValidId(contentId)
+        && isManagerOrAdmin()
+        && isValidWebsiteContent(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(contentId) && isSuperAdmin();
+    }
+
+    // Promotions
+    match /promotions/{promotionId} {
+      allow get: if isValidId(promotionId) && (existing().active == true || isManagerOrAdmin());
+      allow list: if existing().active == true || isManagerOrAdmin();
+      allow create, update: if isValidId(promotionId)
+        && isManagerOrAdmin()
+        && incoming().keys().hasAll(['title', 'active', 'updatedAt'])
+        && incoming().keys().hasOnly(['title', 'description', 'code', 'discountPercent', 'active', 'startsAt', 'endsAt', 'updatedAt'])
+        && incoming().title is string && incoming().title.size() <= 120
+        && incoming().active is bool
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(promotionId) && isSuperAdmin();
+    }
+
+    // Notifications (strictly recipient-scoped)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isVerifiedUser() && existing().recipientUid == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().recipientUid == request.auth.uid;
+      allow update: if isValidId(notificationId)
+        && isVerifiedUser()
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow create, delete: if isValidId(notificationId) && isSuperAdmin();
+    }
+
+    // Privacy-safe analytics events (write-only non-PII; admin reads)
+    match /analyticsEvents/{eventId} {
+      allow get, list: if isManagerOrAdmin();
+      allow create: if isValidId(eventId)
+        && incoming().keys().hasAll(['eventName', 'environment', 'createdAt'])
+        && incoming().keys().hasOnly(['eventName', 'environment', 'serviceId', 'language', 'createdAt'])
+        && incoming().eventName is string && incoming().eventName.size() <= 64
+        && incoming().environment in ['development', 'staging', 'production']
+        && (!('serviceId' in incoming()) || incoming().serviceId == null || (incoming().serviceId is string && incoming().serviceId.size() <= 128))
+        && (!('language' in incoming()) || incoming().language in ['en', 'am', 'fr', 'ar'])
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Future Phase 3 atomic resource reservations
+    match /resourceReservations/{reservationId} {
+      allow get: if isValidId(reservationId) && isReceptionOrAbove();
+      allow list: if isReceptionOrAbove();
+      allow create, update, delete: if false; // Phase 3 server transactions only
+    }
+
+    // Internal system settings (Super Admin only)
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(settingId)
+        && isSuperAdmin()
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isSuperAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. PHASE 2.02 E-COMMERCE SHOP COLLECTIONS
+    // -----------------------------------------------------------------------
+
+    // Products catalog (strictly PUBLISHED + active for public; manage_products/SUPER_ADMIN write; archive instead of delete)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (
+        (existing().status == 'PUBLISHED' && existing().active == true)
+        || hasStaffPermission('manage_products')
+        || hasStaffPermission('manage_inventory')
+      );
+      allow list: if (existing().status == 'PUBLISHED' && existing().active == true)
+        || hasStaffPermission('manage_products')
+        || hasStaffPermission('manage_inventory');
+      allow create: if isValidId(productId)
+        && hasStaffPermission('manage_products')
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && hasStaffPermission('manage_products')
+        && isValidProduct(incoming())
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time;
+      allow delete: if false; // Archive products; never delete historical references
+    }
+
+    // Product categories (active public read; manage_categories/SUPER_ADMIN write; no client delete)
+    match /productCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && (
+        existing().active == true
+        || hasStaffPermission('manage_categories')
+        || hasStaffPermission('manage_products')
+      );
+      allow list: if existing().active == true
+        || hasStaffPermission('manage_categories')
+        || hasStaffPermission('manage_products');
+      allow create, update: if isValidId(categoryId)
+        && hasStaffPermission('manage_categories')
+        && isValidProductCategory(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Customer shopping carts (strictly owner-isolated; never readable by other customers)
+    match /carts/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create, update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidCart(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+
+    // Orders (read-only on client; ALL writes strictly via trusted Cloud Functions)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        canReadAllOrders()
+        || (isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if canReadAllOrders()
+        || (isVerifiedUser() && existing().customerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Inventory movement ledger (immutable; strictly backend writes; manage_inventory/MANAGER/SUPER_ADMIN reads)
+    match /inventoryMovements/{movementId} {
+      allow get: if isValidId(movementId) && (isManagerOrAdmin() || hasStaffPermission('manage_inventory'));
+      allow list: if isManagerOrAdmin() || hasStaffPermission('manage_inventory');
+      allow create, update, delete: if false;
+    }
+
+    // Public shop configuration (shopSettings/main; SUPER_ADMIN or manage_shop_settings writes)
+    match /shopSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isValidId(settingId)
+        && hasStaffPermission('manage_shop_settings')
+        && isValidShopSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

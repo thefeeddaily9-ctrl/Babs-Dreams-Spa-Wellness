@@ -1,0 +1,6 @@
+{
+  "name": "AURA Spa & Wellness",
+  "description": "Luxury spa and wellness digital platform for AURA Spa & Wellness in Bole Atlas, Addis Ababa, featuring public booking, customer portal, receptionist operations, operator workflow, and super admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

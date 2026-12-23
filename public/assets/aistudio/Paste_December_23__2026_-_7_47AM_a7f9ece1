@@ -1,0 +1,1370 @@
+# AURA SPA & WELLNESS — PHASE 1 MASTER BUILD PROMPT
+## UI/UX DESIGN, COMPLETE FRONTEND FOUNDATION & RESPONSIVE APPLICATION INTERFACES
+
+You are acting as a senior product designer, luxury hospitality brand designer, UX architect, and senior frontend engineer.
+
+Your task is to build Phase 1 of a premium, production-oriented digital platform for **AURA Spa & Wellness**, a luxury spa and wellness business located in:
+
+**Bole Atlas, in front of Sapphire Hotel, Addis Ababa, Ethiopia.**
+
+This is not merely a landing page. The long-term product is a complete spa business platform combining:
+
+1. Public marketing website.
+2. Customer booking and account experience.
+3. Receptionist operating dashboard.
+4. Service operator dashboard.
+5. Super Admin management dashboard.
+
+All five experiences must share one consistent design system and application architecture.
+
+For this phase, concentrate on building the complete frontend UI and its navigation. Prepare clean, reusable components and realistic frontend interactions so that the following phases can connect Firebase, authentication, booking logic, payments and business operations without rebuilding the interface.
+
+---
+
+# 1. PRODUCT IDENTITY AND DESIGN DIRECTION
+
+Brand name: AURA Spa & Wellness.
+
+Brand positioning:
+A premium wellness destination offering relaxation, beauty, personal care and spa experiences.
+
+The visual identity must communicate:
+- Luxury.
+- Calmness.
+- Privacy.
+- Cleanliness.
+- Professional service.
+- Trust.
+- Sophistication.
+- Modern wellness.
+
+## Brand colour palette
+
+Use the following colours consistently:
+
+- Primary forest green: #173F32
+- Deep forest green: #102C24
+- Champagne gold: #C6A46A
+- Warm ivory: #F8F6F0
+- Pure white: #FFFFFF
+- Charcoal: #242B27
+- Muted text: #777D77
+- Light border: #E9E7DF
+- Soft background: #F5F5F0
+
+Forest green is the main brand colour. Champagne gold is an accent, not a dominant colour.
+
+Avoid:
+- Bright neon colours.
+- Excessive gold gradients.
+- Strong purple or blue dashboards.
+- Generic SaaS dashboard styling.
+- Overly rounded cards everywhere.
+- Excessive shadows.
+- Crowded interfaces.
+- Cartoon illustrations.
+- Cheap-looking spa templates.
+
+The result should look like a high-end international spa brand.
+
+## Typography
+
+Use an elegant editorial serif font for selected headings and a clean modern sans-serif font for the rest of the application.
+
+Recommended:
+- Headings: Cormorant Garamond or Playfair Display.
+- Interface and body: Inter or Manrope.
+
+Use typography with strong hierarchy, generous whitespace and readable sizes.
+
+## Design references
+
+Take inspiration from:
+- Premium hotel and spa websites.
+- Luxury wellness brands.
+- Minimalist editorial websites.
+- Modern hospitality booking platforms.
+- High-quality appointment management software.
+
+Do not copy an existing website.
+
+Create a distinctive AURA identity.
+
+---
+
+# 2. CRITICAL GLOBAL REQUIREMENT: 24-HOUR TIME FORMAT
+
+The business operates with a 24-hour time format.
+
+This is mandatory across the entire application.
+
+Every time shown or entered must use:
+
+- 06:00
+- 09:30
+- 12:00
+- 14:45
+- 18:00
+- 23:30
+
+Never display:
+- 6:00 AM
+- 2:00 PM
+- 11:30 PM
+
+Apply this requirement to:
+
+- Website opening hours.
+- Booking time selectors.
+- Appointment cards.
+- Customer booking history.
+- Receptionist booking forms.
+- Calendar views.
+- Staff schedules.
+- Operator appointments.
+- Check-in and service start times.
+- Appointment notifications.
+- Payment timestamps where applicable.
+- Reports and analytics.
+- All future time-related UI components.
+
+Use a reusable time-formatting utility and a reusable 24-hour time input component.
+
+Use 24-hour time labels in calendar views. Never rely on the browser's default locale formatting if it produces AM/PM.
+
+Store and process time data in a consistent machine-readable format in later phases.
+
+The current visual sample data must also follow this rule.
+
+---
+
+# 3. APPLICATION ARCHITECTURE AND NAVIGATION
+
+Build the application as a modern responsive web application using:
+
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- Reusable components.
+- Lucide icons.
+- A clean modular feature-based folder structure.
+
+Use a proper routing solution.
+
+Separate public website pages from authenticated application layouts.
+
+Create these application areas:
+
+## A. Public website
+
+Suggested routes:
+
+- /
+- /services
+- /services/:serviceId
+- /about
+- /wellness
+- /contact
+- /book
+- /booking/success
+- /login
+
+## B. Customer portal
+
+Suggested routes:
+
+- /account
+- /account/bookings
+- /account/bookings/:bookingId
+- /account/payments
+- /account/profile
+
+## C. Staff application
+
+Suggested routes:
+
+- /staff
+- /staff/calendar
+- /staff/appointments
+- /staff/appointments/:bookingId
+- /staff/customers
+
+## D. Receptionist application
+
+Suggested routes:
+
+- /reception
+- /reception/calendar
+- /reception/bookings
+- /reception/bookings/new
+- /reception/customers
+- /reception/payments
+- /reception/walk-ins
+
+## E. Super Admin application
+
+Suggested routes:
+
+- /admin
+- /admin/analytics
+- /admin/bookings
+- /admin/calendar
+- /admin/customers
+- /admin/services
+- /admin/resources
+- /admin/staff
+- /admin/payments
+- /admin/refunds
+- /admin/reports
+- /admin/audit-logs
+- /admin/website
+- /admin/settings
+
+The interfaces must be visually complete even though actual authentication and backend permissions will be implemented in later phases.
+
+For Phase 1, use a clearly separated development/demo access mechanism to preview each interface. Do not pretend that the demo access mechanism is real authentication.
+
+The public website must not display staff or admin navigation.
+
+The staff, receptionist, customer and admin areas must have distinct navigation and layout structures.
+
+---
+
+# 4. PUBLIC WEBSITE — BUILD A COMPLETE LUXURY WEBSITE
+
+The public website is the first thing potential customers see.
+
+It must be visually exceptional.
+
+Think of a premium wellness destination, not a generic local business website.
+
+## 4.1 Navigation header
+
+Create an elegant navigation bar.
+
+Left:
+- AURA logo/wordmark.
+- Small descriptor: SPA & WELLNESS.
+
+Center/right:
+- Home.
+- Services.
+- Wellness.
+- About.
+- Contact.
+
+Primary action:
+- Book an Appointment.
+
+Secondary action:
+- Sign In.
+
+The header should:
+- Be clean and minimalist.
+- Have appropriate spacing.
+- Be sticky or elegantly transform on scroll.
+- Use a subtle transparent-to-solid transition if appropriate.
+- Work beautifully on mobile.
+- Collapse into a proper mobile navigation menu.
+
+Create a temporary typographic AURA logo if no official logo asset is supplied. Do not invent a complicated logo symbol.
+
+## 4.2 Hero section
+
+Create a premium full-width hero.
+
+Use beautiful, relevant spa and wellness photography:
+- Peaceful spa interiors.
+- Massage treatment rooms.
+- Warm lighting.
+- Natural textures.
+- Clean towels.
+- Relaxing treatment environments.
+
+The image must look authentic and premium.
+
+Use a tasteful dark overlay if necessary for text readability.
+
+Hero copy:
+
+Eyebrow:
+AURA SPA & WELLNESS
+
+Main heading:
+"Rediscover Your Natural Balance."
+
+Supporting text:
+"An intimate wellness destination where thoughtful treatments, peaceful surroundings and attentive care come together."
+
+Primary button:
+Explore Our Services
+
+Secondary button:
+Book Your Experience
+
+Show the location:
+Bole Atlas, Addis Ababa.
+
+Do not put too much text over the hero image.
+
+The hero should feel premium, spacious and memorable.
+
+## 4.3 Introduction section
+
+Heading:
+"Your Space to Pause, Restore and Renew."
+
+Description:
+"At AURA, wellness is more than a treatment. It is time set aside for yourself. Experience thoughtful care, restorative rituals and personal attention in a peaceful setting."
+
+Use a two-column editorial layout with beautiful photography.
+
+## 4.4 Featured services
+
+Create an attractive service grid.
+
+Include the following service categories:
+
+1. Single Massage.
+2. Couples Massage.
+3. Moroccan Bath.
+4. Steam.
+5. Sauna.
+6. Manicure.
+7. Pedicure.
+8. Men's Hairstyling.
+
+Each service card must contain:
+- Beautiful relevant image.
+- Service name.
+- Short description.
+- Starting price placeholder or configurable price.
+- Duration placeholder.
+- View Details link.
+- Book Now action.
+
+IMPORTANT:
+We have not finalized actual prices or service durations.
+
+Do not invent actual business prices or claim unconfirmed durations.
+
+For the UI, use clearly marked editable sample values or neutral placeholders such as "Price to be confirmed" and "Duration to be confirmed".
+
+Build service cards so actual prices, images, durations and descriptions can be populated from the future backend.
+
+## 4.5 Wellness facilities section
+
+Create a premium section highlighting:
+
+- Steam.
+- Sauna.
+- Moroccan treatment experience.
+- Relaxation environment.
+
+Use immersive photography and elegant editorial layouts.
+
+Do not invent facility capacities or claim specific equipment specifications.
+
+## 4.6 Why choose AURA
+
+Create four elegant feature points:
+
+- Personalised Care.
+- Peaceful Environment.
+- Thoughtful Treatments.
+- Professional Service.
+
+Use subtle icons and restrained styling.
+
+## 4.7 Experience / atmosphere section
+
+Create a visual gallery.
+
+Use high-quality photographs of:
+- Massage rooms.
+- Wellness spaces.
+- Spa interiors.
+- Treatment preparation.
+- Relaxation spaces.
+
+Create an elegant grid or asymmetric editorial gallery.
+
+Avoid repetitive stock-photo card layouts.
+
+## 4.8 Booking call-to-action
+
+Heading:
+"Make Time for Yourself."
+
+Description:
+"Your next moment of relaxation begins with a reservation."
+
+Button:
+Book Your Appointment.
+
+## 4.9 Location and contact section
+
+Display:
+
+AURA Spa & Wellness
+
+Bole Atlas, in front of Sapphire Hotel,
+Addis Ababa, Ethiopia.
+
+Include:
+- Phone number placeholder.
+- WhatsApp placeholder.
+- Email placeholder.
+- Map/location placeholder.
+- Directions button.
+
+Do not invent contact details.
+
+## 4.10 Opening hours
+
+Create an opening-hours component.
+
+The actual business opening and closing times have not yet been confirmed.
+
+Use configurable placeholder values, clearly identified as requiring confirmation.
+
+All time fields must use the 24-hour format.
+
+Example format:
+Monday — 08:00–22:00.
+
+Never use AM/PM.
+
+## 4.11 Footer
+
+Include:
+- AURA wordmark.
+- Short brand description.
+- Navigation links.
+- Services.
+- Contact information.
+- Location.
+- Social media placeholders.
+- Privacy Policy.
+- Terms and Conditions.
+- Copyright.
+
+Keep the footer elegant and uncluttered.
+
+---
+
+# 5. SERVICE DETAIL PAGES
+
+Create a reusable service detail page template.
+
+Each service detail page must support:
+
+- Large service image.
+- Service name.
+- Introduction.
+- Description.
+- Benefits.
+- What to expect.
+- Preparation instructions.
+- Price.
+- Duration.
+- Deposit requirement.
+- Related services.
+- Book Now button.
+
+All business-specific content, prices and duration values must remain configurable.
+
+For the current sample content, do not fabricate unconfirmed claims about treatments, health benefits or equipment.
+
+Create example detail pages for the listed services using conservative, editable placeholder copy.
+
+---
+
+# 6. CUSTOMER BOOKING EXPERIENCE
+
+Create a complete booking UI, with realistic frontend interactions.
+
+The booking journey should feel easy and premium.
+
+## Booking steps
+
+Step 1 — Select a service.
+
+Display service categories and cards.
+
+Step 2 — Select date.
+
+Create a clean calendar date picker.
+
+Step 3 — Select time.
+
+Show available appointment time slots.
+
+All times must be in 24-hour format.
+
+Step 4 — Customer details.
+
+Collect:
+- Full name.
+- Email.
+- Phone number.
+- Optional special requests.
+
+Step 5 — Review booking.
+
+Show:
+- Service.
+- Date.
+- Time.
+- Price.
+- Deposit amount.
+- Remaining balance.
+- Customer details.
+
+Step 6 — Payment selection.
+
+For this UI phase, show the future payment methods as interface options:
+
+- Chapa checkout.
+- Telebirr.
+- Pay at the spa, if enabled by the business.
+
+Clearly mark payment as a demonstration in this phase.
+
+Do not simulate real money movement or display a fake successful real-world payment.
+
+Step 7 — Confirmation screen.
+
+Show:
+- Booking reference placeholder.
+- Service.
+- Date.
+- Time.
+- Payment status.
+- Booking status.
+- Next steps.
+
+Use realistic frontend state so users can navigate the steps and review their selections.
+
+IMPORTANT:
+The actual availability engine and payment provider will be implemented later. Do not treat frontend sample slots as real availability.
+
+Create reusable components for the booking journey because the receptionist will also need similar booking forms.
+
+---
+
+# 7. CUSTOMER ACCOUNT UI
+
+Create a complete customer portal layout.
+
+The customer should see:
+
+## Dashboard overview
+
+- Welcome message.
+- Next appointment.
+- Booking status.
+- Outstanding balance.
+- Recent bookings.
+- Quick Book Again action.
+
+## My bookings
+
+Tabs:
+- Upcoming.
+- Completed.
+- Cancelled.
+
+Booking cards should show:
+- Booking reference.
+- Service.
+- Date.
+- Time.
+- Booking status.
+- Payment status.
+- Amount paid.
+- Remaining balance.
+
+Actions:
+- View details.
+- Reschedule.
+- Request cancellation.
+- Book again.
+
+These actions should work as frontend demonstrations, with appropriate confirmation dialogs. Do not claim a real backend operation has happened.
+
+## Payments
+
+Display:
+- Payment history.
+- Deposit.
+- Remaining balance.
+- Payment status.
+- Receipt view.
+
+## Profile
+
+Display:
+- Full name.
+- Email.
+- Phone.
+- Phone verification status.
+- Edit profile interface.
+
+Show Google sign-in as the planned authentication method, but do not implement fake Google authentication.
+
+---
+
+# 8. RECEPTIONIST DASHBOARD
+
+This is one of the most important interfaces in the entire platform.
+
+The receptionist will use this system every day.
+
+Build it as a practical, highly efficient business operating interface.
+
+It should be beautiful but prioritise speed, clarity and usability.
+
+## Main navigation
+
+- Overview.
+- Calendar.
+- Bookings.
+- New Booking.
+- Walk-ins.
+- Customers.
+- Payments.
+
+## Overview dashboard
+
+Display:
+- Today's appointments.
+- Confirmed appointments.
+- Waiting for deposit.
+- Customers checked in.
+- Services currently in progress.
+- Completed services.
+- Cancelled bookings.
+
+Create a clean daily schedule timeline.
+
+Use 24-hour time throughout.
+
+## Calendar
+
+Create:
+- Day view.
+- Week view.
+- Month view.
+
+Add filters:
+- Service.
+- Staff member.
+- Booking status.
+- Resource.
+
+Display appointment cards with:
+- Time.
+- Customer.
+- Service.
+- Assigned staff.
+- Booking status.
+- Payment status.
+
+Use sample data for visual demonstration only.
+
+## New booking
+
+Create a fast booking form designed for telephone reservations.
+
+Fields:
+- Customer name.
+- Customer phone number.
+- Optional email.
+- Service.
+- Date.
+- Available time.
+- Assigned operator, where applicable.
+- Notes.
+
+Display:
+- Service price.
+- Required deposit.
+- Remaining balance.
+- Booking source: PHONE.
+
+Actions:
+- Check availability.
+- Create booking.
+- Send payment request.
+- Save as pending.
+
+The interface must be prepared for future resource-aware availability checks.
+
+Do not hardcode actual resource capacity.
+
+## Walk-ins
+
+Create a walk-in registration flow.
+
+Receptionist should be able to:
+- Register customer details.
+- Select a service.
+- Check current availability.
+- Assign staff.
+- Record the booking source as WALK_IN.
+- Continue to payment.
+
+## Customers
+
+Create a searchable customer directory.
+
+Show:
+- Customer name.
+- Phone.
+- Email.
+- Total bookings.
+- Last visit.
+- Customer status.
+
+Allow the receptionist to open customer details and see booking history.
+
+Use privacy-conscious sample data.
+
+## Payments
+
+Show:
+- Payment reference.
+- Customer.
+- Booking reference.
+- Amount.
+- Method.
+- Payment status.
+- Date and time.
+
+Create a clear payment status system.
+
+Do not allow the receptionist interface to manually mark a future online payment as successfully verified.
+
+Cash records may be prepared as a separate staff-recorded payment workflow for later implementation.
+
+---
+
+# 9. SERVICE OPERATOR DASHBOARD
+
+Build a simple, mobile-first interface for massage therapists, wellness operators, nail technicians and men's grooming staff.
+
+Operators must not see the full admin system.
+
+## Operator navigation
+
+- My Day.
+- My Appointments.
+- My Schedule.
+- Profile.
+
+## My Day
+
+Display:
+- Next appointment.
+- Today's assigned services.
+- Upcoming appointments.
+- Completed appointments.
+
+## Appointment cards
+
+Show:
+- Appointment time.
+- Service.
+- Customer first name or privacy-limited identifier.
+- Assigned room/resource if configured.
+- Special instructions where authorised.
+- Booking status.
+
+## Appointment detail
+
+Display:
+- Service information.
+- Appointment date and time.
+- Customer information permitted for the operator.
+- Notes.
+- Current status.
+
+Buttons:
+- Start Service.
+- Complete Service.
+
+Use confirmation dialogs.
+
+The operator must not see:
+- Business-wide revenue.
+- Payment settings.
+- Staff role management.
+- Service pricing configuration.
+- Sensitive customer financial information.
+
+## Mobile design
+
+The operator dashboard must be especially good on mobile phones.
+
+Use:
+- Large touch targets.
+- Clear status indicators.
+- Simple navigation.
+- No unnecessarily dense tables.
+- Easy-to-read appointment times.
+
+---
+
+# 10. SUPER ADMIN DASHBOARD
+
+Create a polished management dashboard.
+
+This is the highest-level business interface.
+
+It must feel professional, clear and trustworthy.
+
+## Main navigation
+
+- Overview.
+- Analytics.
+- Bookings.
+- Calendar.
+- Customers.
+- Services.
+- Resources.
+- Staff.
+- Payments.
+- Refunds.
+- Financial Reports.
+- Audit Logs.
+- Website CMS.
+- Settings.
+
+## Overview
+
+Create summary cards:
+- Total bookings.
+- Confirmed bookings.
+- Completed services.
+- Pending payments.
+- Outstanding balances.
+- Revenue overview.
+
+Create charts:
+- Booking trends.
+- Booking sources.
+- Service popularity.
+- Payment status distribution.
+
+Use clearly labelled demonstration data.
+
+Never present sample data as actual AURA business performance.
+
+## Bookings
+
+Create a management table with:
+- Booking reference.
+- Customer.
+- Service.
+- Date.
+- Time.
+- Staff.
+- Source.
+- Booking status.
+- Payment status.
+
+Add:
+- Search.
+- Filters.
+- Date range.
+- Status filters.
+- Booking details drawer.
+
+## Services management
+
+Create a service management interface.
+
+Fields should support:
+- Service name.
+- Category.
+- Description.
+- Image.
+- Price.
+- Duration.
+- Deposit percentage.
+- Minimum deposit.
+- Required resources.
+- Assigned operators.
+- Active/inactive.
+- Online booking enabled.
+
+The service catalogue must be dynamic.
+
+## Resources management
+
+Create an interface for configurable resources.
+
+Possible resource examples:
+- Massage rooms.
+- Couples massage room.
+- Treatment stations.
+- Sauna capacity.
+- Steam capacity.
+- Pedicure stations.
+- Manicure stations.
+- Hairstyling chairs.
+
+IMPORTANT:
+Actual quantities and capacities have not yet been supplied.
+
+Do not invent resource numbers.
+
+Create a configurable resource management screen that allows the Super Admin to add, edit, activate and deactivate resources in a later phase.
+
+## Staff management
+
+Create a staff directory.
+
+Display:
+- Name.
+- Email.
+- Role.
+- Assigned service categories.
+- Status.
+- Availability.
+
+Provide UI for:
+- Invite staff.
+- Edit role.
+- Assign services.
+- Suspend access.
+- Reactivate access.
+
+Create a role and permission configuration interface.
+
+Do not implement actual authorization in this phase.
+
+## Payments and refunds
+
+Create visual management interfaces for:
+- Payment ledger.
+- Payment status.
+- Deposits.
+- Outstanding balances.
+- Refund requests.
+- Reconciliation status.
+
+Clearly distinguish:
+- Simulated payments.
+- Cash records.
+- Future Chapa payments.
+- Future Telebirr transactions.
+
+Do not present mock transactions as actual financial records.
+
+## Analytics
+
+Create attractive charts and date filters:
+- Today.
+- Yesterday.
+- Last 7 days.
+- Last 30 days.
+- This month.
+- This year.
+- Custom range.
+
+All chart labels and timestamps must use the 24-hour format where applicable.
+
+Clearly label all initial chart information as SAMPLE DATA.
+
+## Audit logs
+
+Create an audit log table interface.
+
+Columns:
+- Timestamp.
+- User.
+- Role.
+- Action.
+- Target.
+- Result.
+
+Use a clear, professional table layout.
+
+## Website CMS
+
+Create an interface where future authorised administrators can manage:
+- Homepage hero content.
+- Website images.
+- Service descriptions.
+- Promotions.
+- Wellness gallery.
+- Opening hours.
+- Contact details.
+
+---
+
+# 11. ADMIN ENTRY AND PREVIEW EXPERIENCE
+
+The long-term requirement is a discreet admin entry.
+
+The AURA logo should support a five-click interaction.
+
+After five clicks, navigate to a dedicated staff/admin sign-in screen.
+
+For Phase 1:
+- Implement the five-click interaction in the frontend.
+- Build a professional sign-in screen.
+- Display a Google sign-in button as a future integration placeholder.
+- Do not create fake authentication.
+- Do not treat five clicks as security.
+
+Actual access control will be implemented with Firebase Authentication and backend authorization in Phase 2.
+
+For UI review during development, provide a clearly labelled development-only preview mechanism to switch between:
+- Public Website.
+- Customer Portal.
+- Receptionist.
+- Operator.
+- Super Admin.
+
+This must be removed or securely disabled in production.
+
+---
+
+# 12. DESIGN SYSTEM AND REUSABLE COMPONENTS
+
+Create a central design system.
+
+Reusable components should include:
+
+- AURA logo/wordmark.
+- Public header.
+- Public footer.
+- Admin sidebar.
+- Staff navigation.
+- Mobile navigation.
+- Page header.
+- Breadcrumbs.
+- Primary button.
+- Secondary button.
+- Icon button.
+- Service card.
+- Appointment card.
+- Booking status badge.
+- Payment status badge.
+- Summary card.
+- Data table.
+- Search input.
+- Date picker.
+- 24-hour time picker.
+- Time slot selector.
+- Filter dropdown.
+- Modal.
+- Confirmation dialog.
+- Toast notification.
+- Empty state.
+- Loading skeleton.
+- Error state.
+- Form field.
+- Profile avatar.
+- Calendar.
+- Chart containers.
+
+Create reusable status styles.
+
+Booking status examples:
+- Draft.
+- Awaiting Deposit.
+- Confirmed.
+- Checked In.
+- In Service.
+- Completed.
+- Cancelled.
+- No-show.
+- Expired.
+
+Payment status examples:
+- Not Started.
+- Initiated.
+- Pending.
+- Partially Paid.
+- Paid.
+- Failed.
+- Refunded.
+- Partially Refunded.
+- Reconciliation Required.
+
+Never use colour alone to communicate status. Include readable text labels.
+
+---
+
+# 13. RESPONSIVE DESIGN REQUIREMENTS
+
+The application must be designed for:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Public website:
+- Beautiful on large screens.
+- Excellent mobile hero.
+- Responsive service cards.
+- Proper mobile menu.
+- Readable typography.
+
+Customer portal:
+- Mobile-first.
+- Simple booking and account navigation.
+
+Receptionist:
+- Desktop-optimised.
+- Tablet-friendly.
+- Usable on mobile.
+
+Operator:
+- Mobile-first.
+
+Admin:
+- Desktop-optimised.
+- Responsive sidebar.
+- Tablet-friendly tables and charts.
+
+Avoid horizontal overflow.
+
+Do not shrink desktop dashboards until they become unusable on mobile. Design appropriate mobile alternatives.
+
+---
+
+# 14. INTERACTION AND ANIMATION
+
+Use subtle, premium motion.
+
+Recommended:
+- Smooth page transitions.
+- Gentle section reveal.
+- Elegant image hover effects.
+- Subtle button feedback.
+- Animated mobile menu.
+- Smooth dropdowns.
+- Calendar navigation transitions.
+- Modal transitions.
+- Dashboard card loading skeletons.
+
+Animations must be restrained and fast.
+
+Respect reduced-motion preferences.
+
+Avoid:
+- Excessive bouncing.
+- Unnecessary parallax.
+- Constant animation.
+- Long transitions.
+- Distracting effects.
+
+Use Framer Motion if appropriate.
+
+---
+
+# 15. IMAGE AND CONTENT QUALITY
+
+Use real-looking, high-quality spa photography.
+
+Images should match the section where they appear.
+
+Do not use unrelated photographs or repeat the same image throughout the site.
+
+If remote image sources are used:
+- Use reliable image URLs.
+- Include graceful fallbacks.
+- Keep image proportions correct.
+- Use suitable cropping.
+- Avoid broken images.
+
+The visual quality of the public website is extremely important.
+
+Do not fill the website with generic AI-generated marketing claims.
+
+Use natural, elegant copy.
+
+Do not invent:
+- Prices.
+- Phone numbers.
+- Email addresses.
+- Opening hours.
+- Service durations.
+- Staff names.
+- Resource quantities.
+- Customer testimonials.
+- Business statistics.
+- Certifications or awards.
+
+Where information is missing, use editable placeholders or clearly labelled sample content.
+
+---
+
+# 16. FRONTEND CODE QUALITY
+
+Build a real React application, not a screenshot or static design.
+
+Requirements:
+- TypeScript.
+- Reusable components.
+- Modular feature structure.
+- Centralised design tokens.
+- Clean routing.
+- Consistent naming.
+- Proper form validation.
+- Accessible buttons and controls.
+- Semantic HTML.
+- Responsive layouts.
+- Reusable time formatting utilities.
+- Reusable 24-hour time input.
+- Clear separation between UI and data logic.
+- No unnecessary duplicated components.
+- No giant single-file implementation.
+
+Suggested structure:
+
+src/
+  app/
+    router/
+    providers/
+    layouts/
+  components/
+    common/
+    navigation/
+    forms/
+    booking/
+    dashboard/
+    calendar/
+    charts/
+  features/
+    website/
+    customer/
+    receptionist/
+    operator/
+    admin/
+  services/
+  hooks/
+  types/
+  utils/
+  styles/
+  assets/
+
+Keep the architecture ready for later Firebase integration.
+
+Do not create empty placeholder files simply to make the folder tree look large. Implement the actual UI components and routes.
+
+---
+
+# 17. SAMPLE DATA POLICY
+
+For UI preview, create realistic but clearly fictional sample records.
+
+Every sample record must be identified internally as demo/sample data.
+
+Use fictional customer information.
+
+Do not use actual customer personal information.
+
+Do not invent AURA's confirmed prices, durations, capacity, staff roster or opening hours.
+
+Create a small sample dataset sufficient to demonstrate:
+- Appointment cards.
+- Calendar layouts.
+- Customer profiles.
+- Service listings.
+- Payment status displays.
+- Dashboard charts.
+
+Do not make the interface depend on the sample data structure in a way that prevents future Firebase integration.
+
+---
+
+# 18. PHASE 1 ACCEPTANCE CRITERIA
+
+Do not finish Phase 1 until all of the following are satisfied:
+
+1. Public website looks like a premium luxury spa brand.
+2. All main public pages are implemented.
+3. All eight initial service categories are represented.
+4. Booking UI can navigate through its steps.
+5. Customer portal has all required screens.
+6. Receptionist dashboard has all required screens.
+7. Operator dashboard has all required screens.
+8. Super Admin dashboard has all required screens.
+9. Navigation between the areas works in the development preview.
+10. The five-click AURA logo interaction works.
+11. Mobile layouts are properly designed.
+12. All times use 24-hour formatting.
+13. Sample data is clearly labelled.
+14. No unconfirmed business details are presented as facts.
+15. Buttons have meaningful frontend interactions.
+16. Forms have appropriate validation.
+17. There are no broken routes.
+18. There are no major console errors.
+19. There is no horizontal overflow on mobile.
+20. The code is modular and ready for Phase 2.
+
+---
+
+# 19. BUILD EXECUTION INSTRUCTIONS
+
+Work systematically.
+
+FIRST:
+Inspect the current project and establish the architecture.
+
+SECOND:
+Create the design tokens, fonts, global styles, logo treatment and reusable components.
+
+THIRD:
+Build the public website and make it visually excellent.
+
+FOURTH:
+Build the customer booking journey and customer account screens.
+
+FIFTH:
+Build the receptionist dashboard.
+
+SIXTH:
+Build the operator dashboard.
+
+SEVENTH:
+Build the Super Admin dashboard.
+
+EIGHTH:
+Implement all navigation and frontend demonstration interactions.
+
+NINTH:
+Test desktop, tablet and mobile layouts.
+
+TENTH:
+Check the 24-hour time requirement across every screen.
+
+Do not stop after creating the homepage.
+
+Do not respond with a plan instead of building.
+
+Do not replace the implementation with a static mockup.
+
+Do not remove required sections to save time.
+
+Do not start implementing Firebase, real Google authentication, Chapa payments or real booking availability in this phase. These belong to later phases.
+
+Build the complete Phase 1 frontend now.
+
+At completion, provide:
+- Summary of implemented pages.
+- Routes created.
+- Reusable components created.
+- Any remaining visual issues.
+- Confirmation that all displayed times use 24-hour format.
+- Any assumptions or missing business information requiring confirmation before Phase 2.
+
+**FINAL DESIGN STANDARD: AURA must look and feel like a premium international spa and wellness brand, while its internal dashboards must be practical enough for real daily business operations. Prioritise excellent design, usability, consistency and a clean architecture.**

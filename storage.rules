@@ -1,0 +1,132 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny everything not explicitly permitted below
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFileName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 160 && !name.matches('.*\\.\\..*');
+    }
+
+    function isImageExtension(name) {
+      return name.matches('(?i).*\\.(jpg|jpeg|png|webp|avif)$');
+    }
+
+    function isDocumentExtension(name) {
+      return name.matches('(?i).*\\.(pdf|jpg|jpeg|png|webp)$');
+    }
+
+    function isImageUpload(maxMb, fileName) {
+      return request.resource != null
+        && isValidFileName(fileName)
+        && isImageExtension(fileName)
+        && request.resource.size > 0
+        && request.resource.size <= maxMb * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|avif)');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && authEmailLower() == 'thefeeddaily9@gmail.com';
+    }
+
+    // Checks both role AND active staffStatus claim.
+    // Note: revoked/suspended claims expire when ID token refreshes (<= 1 hour)
+    // unless Functions call adminAuth.revokeRefreshTokens(uid).
+    function isStaffAdminClaim() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() || (
+          request.auth.token.staffStatus == 'ACTIVE' && (
+            request.auth.token.auraRole == 'SUPER_ADMIN' ||
+            request.auth.token.auraRole == 'MANAGER'
+          )
+        )
+      );
+    }
+
+    // Customer avatars: owner manages their own image (<= 5 MB), authenticated owner/admin read
+    match /customer-avatars/{uid}/{fileName} {
+      allow read: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && (request.auth.uid == uid || isStaffAdminClaim());
+      allow write: if isSignedIn() && isValidId(uid) && request.auth.uid == uid && isImageUpload(5, fileName);
+      allow delete: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && (request.auth.uid == uid || isStaffAdminClaim());
+    }
+
+    // Staff avatars: staff owner or admin manages (<= 5 MB)
+    match /staff-avatars/{uid}/{fileName} {
+      allow read: if isSignedIn() && isValidId(uid) && isValidFileName(fileName);
+      allow write: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isStaffAdminClaim()) && isImageUpload(5, fileName);
+      allow delete: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && (request.auth.uid == uid || isStaffAdminClaim());
+    }
+
+    // Service photography: public read, admin-only write (<= 10 MB)
+    match /services/{serviceId}/{fileName} {
+      allow read: if isValidId(serviceId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(serviceId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(serviceId) && isValidFileName(fileName);
+    }
+
+    // Wellness & construction gallery: public read, admin-only write (<= 10 MB)
+    match /wellness-gallery/{imageId}/{fileName} {
+      allow read: if isValidId(imageId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(imageId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(imageId) && isValidFileName(fileName);
+    }
+
+    // Website CMS assets: public read, admin-only write (<= 10 MB)
+    match /website-content/{contentId}/{fileName} {
+      allow read: if isValidId(contentId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(contentId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(contentId) && isValidFileName(fileName);
+    }
+
+    // Private documents: NEVER public; owner or Super Admin only (<= 15 MB)
+    match /documents/{uid}/{fileName} {
+      allow read: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow write: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedAdmin())
+        && isValidFileName(fileName)
+        && isDocumentExtension(fileName)
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType.matches('(application/pdf|image/(jpeg|jpg|png|webp))');
+      allow delete: if isSignedIn() && isValidId(uid) && isValidFileName(fileName) && isBootstrappedAdmin();
+    }
+
+    // Published product photography: public read, admin-only write (<= 10 MB)
+    match /products/{productId}/{fileName} {
+      allow read: if isValidId(productId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(productId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(productId) && isValidFileName(fileName);
+    }
+
+    // Draft product photography: NEVER public; strictly admin-only read/write/delete (<= 10 MB)
+    match /product-drafts/{productId}/{fileName} {
+      allow read: if isStaffAdminClaim() && isValidId(productId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(productId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(productId) && isValidFileName(fileName);
+    }
+
+    // Product category photography: public read, admin-only write (<= 10 MB)
+    match /product-categories/{categoryId}/{fileName} {
+      allow read: if isValidId(categoryId) && isValidFileName(fileName);
+      allow write: if isStaffAdminClaim() && isValidId(categoryId) && isImageUpload(10, fileName);
+      allow delete: if isStaffAdminClaim() && isValidId(categoryId) && isValidFileName(fileName);
+    }
+  }
+}

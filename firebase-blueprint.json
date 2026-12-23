@@ -1,0 +1,400 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer or account profile keyed permanently by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 200 },
+        "emailNormalized": { "type": "string", "maxLength": 200 },
+        "emailVerified": { "type": "boolean" },
+        "photoURL": { "type": "string", "maxLength": 600 },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "phoneNumberNormalized": { "type": "string", "maxLength": 24 },
+        "phoneVerified": { "type": "boolean" },
+        "provider": { "type": "string", "enum": ["google.com", "phone"] },
+        "providerUserId": { "type": "string", "maxLength": 128 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "am", "fr", "ar"] },
+        "accountType": { "type": "string", "enum": ["CUSTOMER", "STAFF", "ADMIN"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "emailNormalized", "emailVerified", "preferredLanguage", "accountType", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerPreferences": {
+      "title": "CustomerPreferences",
+      "description": "Customer-owned experience preferences isolated per UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quietArrival": { "type": "boolean" },
+        "appointmentReminders": { "type": "boolean" },
+        "warmTowelNote": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "quietArrival", "appointmentReminders", "updatedAt"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Authorized staff record keyed by Firebase UID; kept separate from public customer profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "emailNormalized": { "type": "string", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 600 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SUPER_ADMIN",
+            "MANAGER",
+            "RECEPTIONIST",
+            "MASSAGE_OPERATOR",
+            "WELLNESS_OPERATOR",
+            "NAIL_TECHNICIAN",
+            "MENS_GROOMING_OPERATOR",
+            "ACCOUNTANT"
+          ]
+        },
+        "permissions": { "type": "array" },
+        "assignedServices": { "type": "array" },
+        "department": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["INVITED", "ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "invitationId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "activatedAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "emailNormalized", "role", "status", "createdAt", "updatedAt"]
+    },
+    "StaffInvitation": {
+      "title": "StaffInvitation",
+      "description": "Admin-issued staff invitation with normalized email matching and expiration.",
+      "type": "object",
+      "properties": {
+        "emailNormalized": { "type": "string", "maxLength": 200 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SUPER_ADMIN",
+            "MANAGER",
+            "RECEPTIONIST",
+            "MASSAGE_OPERATOR",
+            "WELLNESS_OPERATOR",
+            "NAIL_TECHNICIAN",
+            "MENS_GROOMING_OPERATOR",
+            "ACCOUNTANT"
+          ]
+        },
+        "permissions": { "type": "array" },
+        "assignedServices": { "type": "array" },
+        "department": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "acceptedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["emailNormalized", "role", "status", "invitedBy", "createdAt", "expiresAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "RBAC role definition with permission list.",
+      "type": "object",
+      "properties": {
+        "roleId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9_]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "permissions": { "type": "array" },
+        "active": { "type": "boolean" },
+        "protected": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roleId", "name", "permissions", "active", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Spa service catalogue item; prices and durations may remain null until confirmed.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "category": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "imageURL": { "type": "string", "maxLength": 600 },
+        "gallery": { "type": "array" },
+        "priceETB": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "depositPercentage": { "type": "number" },
+        "minimumDepositETB": { "type": "number" },
+        "requiredResourceTypes": { "type": "array" },
+        "assignedStaffRoles": { "type": "array" },
+        "onlineBookingEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "category", "active", "onlineBookingEnabled", "updatedAt"]
+    },
+    "ResourceItem": {
+      "title": "ResourceItem",
+      "description": "Physical spa room, chamber, station, or grooming chair.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "maxLength": 64 },
+        "capacity": { "type": "number" },
+        "location": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "active", "updatedAt"]
+    },
+    "StaffSchedule": {
+      "title": "StaffSchedule",
+      "description": "Staff working hours in strict 24-hour HH:mm format (Africa/Addis_Ababa).",
+      "type": "object",
+      "properties": {
+        "staffUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workingDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "endTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "breaks": { "type": "array" },
+        "availabilityStatus": { "type": "string", "enum": ["AVAILABLE", "OFF", "LEAVE", "SUSPENDED"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUid", "workingDate", "startTime", "endTime", "availabilityStatus", "updatedAt"]
+    },
+    "BookingRecord": {
+      "title": "BookingRecord",
+      "description": "Unified reservation record shared across online, phone, walk-in, and admin sources.",
+      "type": "object",
+      "properties": {
+        "bookingReference": { "type": "string", "maxLength": 48, "pattern": "^[A-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerNameSnapshot": { "type": "string", "maxLength": 120 },
+        "customerPhoneSnapshot": { "type": "string", "maxLength": 32 },
+        "customerEmailSnapshot": { "type": "string", "maxLength": 200 },
+        "serviceIds": { "type": "array" },
+        "serviceNameSnapshots": { "type": "array" },
+        "bookingDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "endTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "assignedStaffUids": { "type": "array" },
+        "resourceIds": { "type": "array" },
+        "bookingSource": { "type": "string", "enum": ["ONLINE", "PHONE", "WALK_IN", "ADMIN"] },
+        "bookingStatus": { "type": "string", "maxLength": 40 },
+        "paymentStatus": { "type": "string", "maxLength": 40 },
+        "priceETB": { "type": "number" },
+        "depositRequiredETB": { "type": "number" },
+        "amountPaidETB": { "type": "number" },
+        "remainingBalanceETB": { "type": "number" },
+        "customerNotes": { "type": "string", "maxLength": 500 },
+        "internalNotes": { "type": "string", "maxLength": 1000 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingReference", "customerUid", "bookingDate", "startTime", "endTime", "bookingSource", "bookingStatus", "paymentStatus", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment ledger record prepared for Chapa, Telebirr, Cash, and Mock testing.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "paymentReference": { "type": "string", "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["CHAPA", "TELEBIRR", "CASH", "MOCK"] },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "amountETB": { "type": "number" },
+        "currency": { "type": "string", "enum": ["ETB"] },
+        "paymentStatus": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerUid", "paymentReference", "provider", "amountETB", "currency", "paymentStatus", "createdAt"]
+    },
+    "PaymentEvent": {
+      "title": "PaymentEvent",
+      "description": "Immutable webhook and reconciliation events written only by trusted backend code.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["CHAPA", "TELEBIRR", "CASH", "MOCK"] },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "maxLength": 40 },
+        "receivedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "provider", "eventType", "receivedAt"]
+    },
+    "RefundRecord": {
+      "title": "RefundRecord",
+      "description": "Refund request and approval history.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "amountETB": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["REQUESTED", "UNDER_REVIEW", "APPROVED", "DECLINED", "COMPLETED"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerUid", "reason", "status", "requestedAt", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable audit record generated strictly by trusted backend Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 160 },
+        "targetCollection": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "result": { "type": "string", "enum": ["SUCCESS", "DENIED", "FAILED"] },
+        "source": { "type": "string", "maxLength": 64 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetCollection", "result", "timestamp"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Central AURA configuration document at businessSettings/main.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 240 },
+        "currency": { "type": "string", "enum": ["ETB"] },
+        "timezone": { "type": "string", "enum": ["Africa/Addis_Ababa"] },
+        "supportedLanguages": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "currency", "timezone", "updatedAt"]
+    },
+    "WebsiteContent": {
+      "title": "WebsiteContent",
+      "description": "Public CMS copy, Google Maps URL, social links, and real center gallery metadata.",
+      "type": "object",
+      "properties": {
+        "heroEyebrow": { "type": "string", "maxLength": 120 },
+        "heroHeading": { "type": "string", "maxLength": 200 },
+        "heroSubheading": { "type": "string", "maxLength": 600 },
+        "googleMapsUrl": { "type": "string", "maxLength": 400 },
+        "locationLabel": { "type": "string", "maxLength": 240 },
+        "constructionNote": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heroHeading", "googleMapsUrl", "updatedAt"]
+    },
+    "Promotion": {
+      "title": "Promotion",
+      "description": "Public promotional banner or seasonal offer.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "active", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Recipient-scoped in-app notification.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "read", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Privacy-safe non-PII product analytics event.",
+      "type": "object",
+      "properties": {
+        "eventName": { "type": "string", "maxLength": 64 },
+        "environment": { "type": "string", "enum": ["development", "staging", "production"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventName", "environment", "createdAt"]
+    },
+    "ResourceReservation": {
+      "title": "ResourceReservation",
+      "description": "Future Phase 3 atomic resource reservation slot record.",
+      "type": "object",
+      "properties": {
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "endTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "status": { "type": "string", "enum": ["HELD", "CONFIRMED", "RELEASED"] }
+      },
+      "required": ["resourceId", "bookingId", "date", "startTime", "endTime", "status"]
+    },
+    "ServiceCategoryDoc": {
+      "title": "ServiceCategoryDoc",
+      "description": "Public service category definition.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "displayOrder": { "type": "number" }
+      },
+      "required": ["name", "slug", "active"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Restricted internal system setting document.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Authenticated user/customer profiles keyed by Firebase UID." },
+    "/customerPreferences/{uid}": { "schema": { "$ref": "#/entities/CustomerPreferences" }, "description": "Customer-owned preferences isolated per UID." },
+    "/staff/{uid}": { "schema": { "$ref": "#/entities/StaffProfile" }, "description": "Authorized staff records keyed by Firebase UID." },
+    "/staffInvitations/{invitationId}": { "schema": { "$ref": "#/entities/StaffInvitation" }, "description": "Staff email invitations with expiration and acceptance tracking." },
+    "/roles/{roleId}": { "schema": { "$ref": "#/entities/RoleDefinition" }, "description": "RBAC role definitions." },
+    "/services/{serviceId}": { "schema": { "$ref": "#/entities/ServiceItem" }, "description": "Public spa services catalog." },
+    "/serviceCategories/{categoryId}": { "schema": { "$ref": "#/entities/ServiceCategoryDoc" }, "description": "Service category taxonomy." },
+    "/resources/{resourceId}": { "schema": { "$ref": "#/entities/ResourceItem" }, "description": "Physical rooms, thermal chambers, stations, and chairs." },
+    "/staffSchedules/{scheduleId}": { "schema": { "$ref": "#/entities/StaffSchedule" }, "description": "Staff 24-hour working schedules." },
+    "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/BookingRecord" }, "description": "Central booking records." },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/PaymentRecord" }, "description": "Payment ledger records." },
+    "/paymentEvents/{eventId}": { "schema": { "$ref": "#/entities/PaymentEvent" }, "description": "Protected payment webhook events." },
+    "/refunds/{refundId}": { "schema": { "$ref": "#/entities/RefundRecord" }, "description": "Refund records and approval workflow." },
+    "/auditLogs/{auditId}": { "schema": { "$ref": "#/entities/AuditLogEntry" }, "description": "Immutable backend-written audit log records." },
+    "/businessSettings/{settingId}": { "schema": { "$ref": "#/entities/BusinessSettings" }, "description": "Public business configuration such as businessSettings/main." },
+    "/websiteContent/{contentId}": { "schema": { "$ref": "#/entities/WebsiteContent" }, "description": "Public CMS copy, Maps link, social links, and gallery metadata." },
+    "/promotions/{promotionId}": { "schema": { "$ref": "#/entities/Promotion" }, "description": "Promotional banners." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Recipient-scoped notifications." },
+    "/analyticsEvents/{eventId}": { "schema": { "$ref": "#/entities/AnalyticsEvent" }, "description": "Privacy-safe non-PII analytics events." },
+    "/resourceReservations/{reservationId}": { "schema": { "$ref": "#/entities/ResourceReservation" }, "description": "Future Phase 3 reservation locks." },
+    "/systemSettings/{settingId}": { "schema": { "$ref": "#/entities/SystemSetting" }, "description": "Restricted internal configuration." }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "default": "starlit-seeker-bhl8x",
+    "development": "YOUR_DEV_PROJECT_ID",
+    "staging": "YOUR_STAGING_PROJECT_ID",
+    "production": "YOUR_PRODUCTION_PROJECT_ID"
+  }
+}

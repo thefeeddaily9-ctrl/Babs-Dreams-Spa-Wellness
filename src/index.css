@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+@theme {
+  /* Phase 1.01 Grass Green, Botanical Green, Natural Wood & Warm Golden LED Palette */
+  --color-aura-grass: #65A84F;
+  --color-aura-botanical: #315B36;
+  --color-aura-dark: #203D2A;
+  --color-aura-led: #D5AA55;
+  --color-aura-champagne: #C9A66B;
+  --color-aura-wood: #A8794F;
+  --color-aura-wood-light: #C39A70;
+  --color-aura-ivory: #F5F1E7;
+  --color-aura-white: #FFFFFF;
+  --color-aura-text: #292E29;
+  --color-aura-muted: #777B73;
+  --color-aura-border: #E8E5DA;
+
+  --font-serif: "Cormorant Garamond", "Noto Sans Ethiopic", "Noto Sans Arabic", Georgia, serif;
+  --font-sans: "Manrope", "Noto Sans Ethiopic", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-aura-ivory);
+    color: var(--color-aura-text);
+    overflow-x: clip;
+  }
+
+  /* Dedicated typography tuning for Amharic & Arabic scripts */
+  html[lang="am"] body,
+  html[lang="am"] h1,
+  html[lang="am"] h2,
+  html[lang="am"] h3 {
+    font-family: "Noto Sans Ethiopic", "Manrope", sans-serif;
+    letter-spacing: 0;
+    line-height: 1.42;
+  }
+
+  html[lang="ar"] body,
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3 {
+    font-family: "Noto Sans Arabic", "Manrope", sans-serif;
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Keep emails, phone numbers, references, and 24h times readable inside Arabic RTL */
+  .ltr-isolate {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+}
+
+/* iOS Morphic Liquid Glass Utilities — calibrated for Grass Green, Wood & Warm Golden LED */
+.glass-light {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(245, 241, 231, 0.62) 100%
+  );
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 30px -14px rgba(32, 61, 42, 0.1),
+    0 1px 2px rgba(32, 61, 42, 0.04);
+}
+
+.glass-light-strong {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(245, 241, 231, 0.78) 100%
+  );
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  border: 1px solid rgba(232, 229, 218, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 16px 40px -16px rgba(32, 61, 42, 0.14),
+    0 2px 6px rgba(32, 61, 42, 0.04);
+}
+
+.glass-forest {
+  background: linear-gradient(
+    145deg,
+    rgba(49, 91, 54, 0.86) 0%,
+    rgba(32, 61, 42, 0.92) 100%
+  );
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(213, 170, 85, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.18),
+    0 22px 46px -18px rgba(32, 61, 42, 0.42);
+}
+
+.glass-hero-nav {
+  background: linear-gradient(
+    145deg,
+    rgba(32, 61, 42, 0.5) 0%,
+    rgba(49, 91, 54, 0.34) 100%
+  );
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid rgba(213, 170, 85, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 28px -10px rgba(20, 38, 26, 0.28);
+}
+
+.glass-surface-subtle {
+  background: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border: 1px solid rgba(232, 229, 218, 0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Soft recessed warm golden LED accent hairline */
+.led-glow-line {
+  background: linear-gradient(90deg, transparent 0%, rgba(213, 170, 85, 0.72) 50%, transparent 100%);
+  box-shadow: 0 0 12px rgba(213, 170, 85, 0.32);
+}
+
+/* Floating Morphic Glass Customer Islands (desktop dock & mobile bottom pill) */
+.glass-island {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(245, 241, 231, 0.74) 100%
+  );
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(213, 170, 85, 0.16),
+    0 18px 44px -18px rgba(32, 61, 42, 0.2),
+    0 2px 10px -2px rgba(32, 61, 42, 0.06);
+}
+
+.glass-island-mobile {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(245, 241, 231, 0.8) 100%
+  );
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  border: 1px solid rgba(213, 170, 85, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 20px 44px -14px rgba(32, 61, 42, 0.28),
+    0 4px 12px -4px rgba(32, 61, 42, 0.1);
+}
+
+/* Tactile iOS press physics */
+.tactile-press {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, background-color 200ms ease;
+}
+.tactile-press:active {
+  transform: scale(0.972);
+}
+
+/* Warm botanical + golden LED ambient canvas */
+.aura-ambient-canvas {
+  background-color: #F5F1E7;
+  background-image:
+    radial-gradient(at 10% 8%, rgba(101, 168, 79, 0.085) 0px, transparent 48%),
+    radial-gradient(at 90% 10%, rgba(213, 170, 85, 0.13) 0px, transparent 44%),
+    radial-gradient(at 50% 92%, rgba(168, 121, 79, 0.07) 0px, transparent 52%);
+}
+
+/* Refined scrollbars — hidden on mobile for clean app-like feel */
+.aura-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.aura-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.aura-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(49, 91, 54, 0.22);
+  border-radius: 9999px;
+}
+.aura-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(101, 168, 79, 0.45);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (max-width: 1023px) {
+  html,
+  body,
+  .aura-scrollbar,
+  main,
+  nav,
+  div {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  .aura-scrollbar::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,1413 @@
+# AURA SPA & WELLNESS — PHASE 2 MASTER IMPLEMENTATION
+## FIREBASE BACKEND, DATABASE, GOOGLE AUTHENTICATION, STORAGE, SECURITY, STAFF IDENTITY AND LIVE DATA INFRASTRUCTURE
+
+You are continuing the existing AURA Spa & Wellness application after Phase 1.02.
+
+You are now acting as a principal software architect, senior Firebase engineer, backend engineer, security engineer and full-stack developer.
+
+Your responsibility is to transform the existing frontend into a real, persistent, secure, multi-user business application.
+
+This is a major infrastructure implementation.
+
+Do not rebuild the frontend.
+Do not change the established visual identity.
+Do not remove existing customer, receptionist, operator or Super Admin pages.
+Do not replace existing functionality with a simplified demonstration.
+Do not introduce fake authentication.
+Do not use localStorage as the primary business database.
+Do not use hardcoded sample records as real production data.
+
+Inspect the existing project before modifying it.
+
+Preserve all successful Phase 1 and Phase 1.01/1.02 work.
+
+The application must remain compatible with:
+
+- Grass-green branding.
+- Natural wood and golden LED visual identity.
+- English.
+- Amharic.
+- French.
+- Arabic with complete RTL support.
+- Strict 24-hour time formatting.
+- Customer morphic glass floating navigation.
+- Responsive desktop, tablet and mobile layouts.
+
+Business:
+
+AURA Spa & Wellness.
+
+Location:
+
+Bole Atlas, in front of Sapphire Hotel, Addis Ababa, Ethiopia.
+
+Business currency:
+
+ETB.
+
+---
+
+# PART 1 — PHASE 2 OBJECTIVE
+
+Build the complete backend foundation that powers the entire AURA platform.
+
+The system has five connected application experiences:
+
+1. Public website.
+2. Customer portal.
+3. Receptionist system.
+4. Service operator system.
+5. Super Admin management system.
+
+All experiences must use the same Firebase project and central business database.
+
+Examples:
+
+- Online bookings and receptionist-created bookings must eventually use the same booking records.
+- Customer accounts must be linked to their actual authenticated identity.
+- Staff access must be based on verified account identity and server-authorised roles.
+- Service information must come from the central database.
+- Customer profile changes must persist.
+- Uploaded images must be stored securely.
+- Administrative actions must produce audit records.
+- Analytics must distinguish genuine activity from development preview data.
+
+Build a scalable foundation for subsequent booking, payment and business-operation phases.
+
+---
+
+# PART 2 — FIREBASE PROJECT INTEGRATION
+
+Use Firebase as the application's main backend.
+
+Required Firebase services:
+
+1. Firebase Authentication.
+2. Cloud Firestore.
+3. Firebase Storage.
+4. Firebase Cloud Functions.
+5. Firebase App Check.
+6. Firebase Analytics where supported.
+7. Firebase Emulator Suite for development and testing.
+
+Use the existing Firebase project if one has already been configured.
+
+Before changing configuration, inspect the current source files and environment variables.
+
+Do not silently replace an existing Firebase project.
+
+## 2.1 Environment configuration
+
+Create a clean environment configuration system.
+
+Use appropriate Vite public environment variables for Firebase client configuration.
+
+Example configuration fields:
+
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_STORAGE_BUCKET
+VITE_FIREBASE_MESSAGING_SENDER_ID
+VITE_FIREBASE_APP_ID
+VITE_FIREBASE_MEASUREMENT_ID
+
+Use an environment validation module.
+
+If a required configuration value is missing:
+- Show a clear configuration error.
+- Do not pretend the backend is connected.
+- Do not silently switch to fake production data.
+- Keep a clearly separated development preview where appropriate.
+
+Create:
+- .env.example
+- Firebase configuration documentation.
+- Setup instructions.
+- Deployment environment instructions.
+
+Never commit real private credentials or service-account keys.
+
+Remember that Firebase client configuration values are not equivalent to privileged server secrets. Security must be enforced through Firebase Authentication, Security Rules, App Check and trusted backend code.
+
+---
+
+# PART 3 — GOOGLE AUTHENTICATION
+
+Implement actual Google sign-in using Firebase Authentication.
+
+This is a critical feature.
+
+## 3.1 Customer authentication
+
+Customers must be able to:
+
+- Sign in with Google.
+- Create an AURA customer account automatically.
+- Sign out.
+- Restore their authenticated session.
+- Switch Google accounts.
+- View their authenticated identity.
+- Access their customer dashboard.
+
+Use the official Firebase GoogleAuthProvider.
+
+Handle:
+- Successful authentication.
+- Cancelled authentication.
+- Popup blocked.
+- Popup closed.
+- Network failure.
+- Invalid provider configuration.
+- Account already exists.
+- Provider linking conflicts.
+- Expired authentication state.
+
+Use an appropriate popup or redirect strategy depending on browser support.
+
+Ensure mobile authentication works correctly.
+
+Do not display a successful login state before Firebase confirms authentication.
+
+## 3.2 Authentication state management
+
+Create one central authentication provider.
+
+Suggested components:
+
+AuthProvider.tsx
+AuthContext.tsx
+useAuth.ts
+authService.ts
+googleAuthService.ts
+
+The authentication provider must expose:
+
+- Current Firebase user.
+- Authentication loading state.
+- Sign-in method.
+- Sign-out method.
+- Account switching handling.
+- Authentication error state.
+
+Use Firebase onAuthStateChanged or the appropriate observer.
+
+Do not independently maintain conflicting authentication states in individual pages.
+
+Ensure customer identity is refreshed when authentication changes.
+
+## 3.3 Customer Google identity synchronisation
+
+When Google authentication succeeds, synchronise the available authenticated identity into the AURA customer profile.
+
+Synchronise:
+
+- Firebase UID.
+- Google provider UID.
+- Display name.
+- First name where available.
+- Last name where available.
+- Email.
+- Email verification status.
+- Google profile photo URL.
+- Provider identity.
+- Created timestamp.
+- Last login timestamp.
+
+Use the Firebase authenticated UID as the permanent customer document identifier.
+
+Firestore structure:
+
+users/{uid}
+
+The customer profile must be associated with this exact UID.
+
+Use safe merge operations.
+
+Preserve:
+- Verified phone number.
+- Customer preferences.
+- Preferred language.
+- Booking history references.
+- Account creation information.
+
+Do not overwrite customer-specific fields with blank Google values.
+
+Update Google-controlled profile fields when fresh authenticated provider data is available.
+
+Do not download profile images unnecessarily. Use the authenticated provider's available photo URL.
+
+Implement an initials avatar fallback.
+
+## 3.4 Account switching
+
+If one customer signs out and another signs in:
+
+- Replace the current authenticated identity.
+- Load the correct Firestore profile.
+- Clear previous customer's cached personal information.
+- Clear account-specific local UI state.
+- Recalculate permissions.
+- Prevent cross-account data leakage.
+
+Never rely solely on localStorage for customer identity.
+
+---
+
+# PART 4 — CUSTOMER PHONE NUMBER AND VERIFICATION FOUNDATION
+
+Google sign-in does not guarantee a customer's phone number.
+
+Phone collection must be a separate process.
+
+Create a customer phone-number workflow.
+
+Required fields:
+
+- Phone number.
+- Country code.
+- Normalised international phone number.
+- Verification status.
+- Verification timestamp.
+
+Use Ethiopia as the initial business context.
+
+Prepare the system for Ethiopian phone numbers using the appropriate international format.
+
+The customer must be able to:
+
+1. Sign in using Google.
+2. Enter a phone number.
+3. Verify the phone number through Firebase Phone Authentication or a supported verification provider.
+4. Save the verified number to the customer profile.
+5. Update the number through a controlled verification workflow.
+
+Do not treat a number as verified simply because the customer typed it.
+
+Do not invent OTP success.
+
+Do not send SMS using a nonexistent integration.
+
+If Firebase Phone Authentication requires additional configuration, clearly report the setup required.
+
+Phone verification must be kept separate from Google email verification.
+
+---
+
+# PART 5 — STAFF AUTHENTICATION AND INVITATION SYSTEM
+
+Build the foundation for a secure staff access system.
+
+Staff must not receive access merely because they know the hidden login route.
+
+The five-click AURA logo interaction is only a navigation mechanism.
+
+It is not a security mechanism.
+
+All access must be authorised on the backend.
+
+## 5.1 Staff roles
+
+Create the following initial roles:
+
+SUPER_ADMIN
+MANAGER
+RECEPTIONIST
+MASSAGE_OPERATOR
+WELLNESS_OPERATOR
+NAIL_TECHNICIAN
+MENS_GROOMING_OPERATOR
+ACCOUNTANT
+
+Support future additional roles.
+
+## 5.2 Staff invitation workflow
+
+Super Admin must be able to:
+
+1. Open Staff Management.
+2. Invite a new staff member.
+3. Enter the staff email address.
+4. Select an initial role.
+5. Assign permitted service categories.
+6. Optionally assign working locations or departments.
+7. Create the invitation.
+8. View invitation status.
+9. Revoke an invitation.
+
+Create an invitation record.
+
+Suggested structure:
+
+staffInvitations/{invitationId}
+
+Fields:
+
+- emailNormalized
+- role
+- permissions
+- assignedServices
+- status
+- invitedBy
+- createdAt
+- expiresAt
+- acceptedAt
+- acceptedByUid
+
+Invitation states:
+
+- PENDING
+- ACCEPTED
+- EXPIRED
+- REVOKED
+
+## 5.3 Staff activation
+
+When the invited person signs in with Google:
+
+1. Firebase authenticates the account.
+2. Backend checks the invited email.
+3. Backend checks invitation status.
+4. Backend checks expiration.
+5. Backend verifies that the invitation is valid.
+6. Backend associates the Firebase UID with the invitation.
+7. Backend creates or activates the staff profile.
+8. The authorised role is provisioned securely.
+9. The staff member is redirected to the correct dashboard.
+
+The invited Google email must match the authorised invitation email.
+
+Do not accept a different email.
+
+Prevent invitation reuse.
+
+## 5.4 Staff roles and permissions
+
+Use backend-enforced RBAC.
+
+Use Firebase custom claims for appropriate global access roles, with Firestore-backed permission definitions where more detailed permissions are needed.
+
+Do not trust role values supplied by the frontend.
+
+Only trusted Cloud Functions or privileged administrators can grant or change protected roles.
+
+Never allow a customer to assign themselves a staff role.
+
+Never allow an ordinary manager or receptionist to promote themselves to Super Admin.
+
+Implement permission checks for:
+- Reading data.
+- Creating records.
+- Editing records.
+- Deleting records.
+- Viewing financial information.
+- Managing staff.
+- Changing roles.
+- Viewing audit logs.
+- Managing services.
+- Accessing reports.
+
+## 5.5 Role changes
+
+Super Admin must eventually be able to:
+
+- Change a staff member's role.
+- Update permissions.
+- Suspend staff access.
+- Reactivate staff.
+- Revoke access.
+- View role-change history.
+
+A role change must be applied by trusted backend logic.
+
+Revoke or refresh stale claims appropriately.
+
+Ensure an existing session cannot retain unauthorised privileges indefinitely.
+
+## 5.6 Staff status
+
+Staff states:
+
+- INVITED.
+- ACTIVE.
+- SUSPENDED.
+- DEACTIVATED.
+
+Keep staff profiles separate from public customer profiles, while using the same authenticated Firebase UID as the account identity.
+
+---
+
+# PART 6 — SUPER ADMIN INITIAL AUTHORISATION
+
+Establish a secure first Super Admin bootstrap process.
+
+Do not hardcode Super Admin privileges into a public frontend file.
+
+Do not use the five-click logo as a way to grant access.
+
+Use a controlled bootstrap mechanism through a trusted backend environment or Firebase Admin SDK.
+
+The initial administrator must be configured through an explicitly supplied authorised email and a secure administrative setup procedure.
+
+If the authorised email has not been supplied through secure project configuration, do not guess it.
+
+After bootstrap:
+- Only the configured Super Admin can manage protected roles.
+- Super Admin access must be enforced by trusted backend permissions.
+- All role changes must be logged.
+- The frontend must only display administrative functionality after permission verification.
+
+Build a secure bootstrap guide.
+
+---
+
+# PART 7 — COMPLETE FIRESTORE DATABASE ARCHITECTURE
+
+Design a central Firestore database.
+
+Use consistent document IDs, references, timestamps, validation and naming.
+
+Create the following collections.
+
+## 7.1 users
+
+Path:
+
+users/{uid}
+
+Fields:
+
+- uid
+- displayName
+- firstName
+- lastName
+- email
+- emailNormalized
+- emailVerified
+- photoURL
+- phoneNumber
+- phoneNumberNormalized
+- phoneVerified
+- provider
+- providerUserId
+- preferredLanguage
+- accountType
+- status
+- createdAt
+- updatedAt
+- lastLoginAt
+
+Account types should distinguish customer, staff and administrator access where appropriate.
+
+Do not store sensitive authentication tokens in Firestore.
+
+## 7.2 staff
+
+Path:
+
+staff/{uid}
+
+Fields:
+
+- uid
+- displayName
+- email
+- photoURL
+- role
+- permissions
+- assignedServices
+- department
+- status
+- invitationId
+- createdAt
+- updatedAt
+- activatedAt
+- lastActiveAt
+
+## 7.3 staffInvitations
+
+Path:
+
+staffInvitations/{invitationId}
+
+Include invitation information, expiration, acceptance and revocation.
+
+## 7.4 roles
+
+Path:
+
+roles/{roleId}
+
+Store:
+- role name.
+- permission list.
+- description.
+- active status.
+- update timestamp.
+
+Keep Super Admin privileges protected from ordinary role-editing workflows.
+
+## 7.5 services
+
+Path:
+
+services/{serviceId}
+
+Fields:
+
+- name
+- slug
+- category
+- description
+- imageURL
+- gallery
+- priceETB
+- durationMinutes
+- depositPercentage
+- minimumDepositETB
+- requiredResourceTypes
+- assignedStaffRoles
+- onlineBookingEnabled
+- active
+- displayOrder
+- translations
+- createdAt
+- updatedAt
+
+IMPORTANT:
+
+The business has not yet supplied actual prices, durations or resource capacities.
+
+Do not insert invented production values.
+
+Allow null or clearly unconfigured values where information has not been confirmed.
+
+The Super Admin will configure these later.
+
+## 7.6 resources
+
+Path:
+
+resources/{resourceId}
+
+Prepare for:
+
+- Massage rooms.
+- Couples massage rooms.
+- Steam capacity.
+- Sauna capacity.
+- Moroccan treatment stations.
+- Manicure stations.
+- Pedicure stations.
+- Men's hairstyling chairs.
+
+Fields:
+
+- name
+- type
+- capacity
+- location
+- active
+- description
+- createdAt
+- updatedAt
+
+Do not create fictitious quantities.
+
+## 7.7 staffSchedules
+
+Path:
+
+staffSchedules/{scheduleId}
+
+Prepare for:
+
+- staffUid
+- workingDate
+- startTime
+- endTime
+- breaks
+- availabilityStatus
+- createdAt
+- updatedAt
+
+All time values must use a consistent 24-hour representation.
+
+## 7.8 bookings
+
+Path:
+
+bookings/{bookingId}
+
+Prepare the complete future booking record.
+
+Fields:
+
+- bookingReference
+- customerUid
+- customerNameSnapshot
+- customerPhoneSnapshot
+- customerEmailSnapshot
+- serviceIds
+- serviceNameSnapshots
+- bookingDate
+- startTime
+- endTime
+- assignedStaffUids
+- resourceIds
+- bookingSource
+- bookingStatus
+- paymentStatus
+- priceETB
+- depositRequiredETB
+- amountPaidETB
+- remainingBalanceETB
+- customerNotes
+- internalNotes
+- createdByUid
+- createdAt
+- updatedAt
+
+Booking sources:
+
+- ONLINE
+- PHONE
+- WALK_IN
+- ADMIN
+
+Do not implement real availability calculations or reservation transactions in this phase. Those are Phase 3.
+
+## 7.9 payments
+
+Path:
+
+payments/{paymentId}
+
+Prepare:
+
+- bookingId
+- customerUid
+- paymentReference
+- provider
+- paymentMethod
+- amountETB
+- currency
+- paymentStatus
+- initiatedAt
+- completedAt
+- verifiedAt
+- createdAt
+
+Providers should be extensible for:
+
+- CHAPA
+- TELEBIRR
+- CASH
+- MOCK
+
+Do not create fake successful transactions.
+
+Actual payment implementation belongs to Phase 4.
+
+## 7.10 paymentEvents
+
+Path:
+
+paymentEvents/{eventId}
+
+Prepare an event record structure for future payment notifications, verification and reconciliation.
+
+These records must be protected.
+
+## 7.11 refunds
+
+Path:
+
+refunds/{refundId}
+
+Prepare refund records and their approval history.
+
+## 7.12 auditLogs
+
+Path:
+
+auditLogs/{auditId}
+
+Fields:
+
+- actorUid
+- actorEmail
+- actorRole
+- action
+- targetCollection
+- targetId
+- description
+- before
+- after
+- result
+- timestamp
+- source
+
+Audit records must be generated through trusted backend logic.
+
+Do not permit clients to write or edit audit records directly.
+
+## 7.13 businessSettings
+
+Path:
+
+businessSettings/main
+
+Prepare configurable business information:
+
+- businessName
+- location
+- currency
+- supportedLanguages
+- openingHours
+- contactInformation
+- bookingPolicy
+- depositPolicy
+- cancellationPolicy
+- timezone
+
+Business timezone:
+
+Africa/Addis_Ababa.
+
+Currency:
+
+ETB.
+
+## 7.14 additional collections
+
+Create structures where appropriate for:
+
+- websiteContent
+- promotions
+- notifications
+- customerPreferences
+- analyticsEvents
+- resourceReservations
+- serviceCategories
+- systemSettings
+
+Use appropriate subcollections where they improve data organisation.
+
+Avoid unnecessary duplication.
+
+Document the data architecture and its relationships.
+
+---
+
+# PART 8 — FIRESTORE DATA ACCESS AND REAL-TIME UPDATES
+
+Connect the frontend to Firestore.
+
+Create reusable data-access services.
+
+Suggested modules:
+
+src/services/firebase/
+src/services/auth/
+src/services/firestore/
+src/services/storage/
+src/services/staff/
+src/services/customers/
+src/services/services/
+src/services/bookings/
+
+Use typed models.
+
+Implement:
+- Create.
+- Read.
+- Update.
+- Query.
+- Pagination.
+- Realtime subscriptions where appropriate.
+- Error handling.
+- Loading states.
+- Empty states.
+
+The following should use actual Firestore data once configured:
+
+- Customer profile.
+- Staff directory.
+- Service catalogue.
+- Business settings.
+- Staff invitations.
+- Role information.
+- Website content.
+- Administrative configuration.
+
+Replace sample data in these modules with database-backed data.
+
+Keep sample data strictly isolated in development preview.
+
+Do not mix fictional demo records with real customer records.
+
+Do not perform unbounded collection reads.
+
+Use query limits and pagination.
+
+Create necessary Firestore indexes and document them.
+
+---
+
+# PART 9 — FIREBASE STORAGE
+
+Set up secure Firebase Storage.
+
+Required folders:
+
+/customer-avatars/{uid}/
+/staff-avatars/{uid}/
+/services/{serviceId}/
+/wellness-gallery/{imageId}/
+/website-content/{contentId}/
+/documents/{uid}/
+
+Implement:
+
+- Upload.
+- File type validation.
+- File size validation.
+- Image preview.
+- Upload progress.
+- Upload error handling.
+- Replace image.
+- Delete image where authorised.
+- Secure download URL handling.
+
+Allow:
+- Customers to manage their own permitted profile images.
+- Staff to manage their own permitted profile images.
+- Authorised administrators to manage service and website images.
+
+Do not allow customers to upload or modify business service photography.
+
+Do not expose private documents publicly.
+
+Create Storage Rules.
+
+Do not store large image binaries directly in Firestore.
+
+For Google profile photos, use the authenticated profile URL where appropriate instead of copying images unnecessarily.
+
+---
+
+# PART 10 — FIREBASE CLOUD FUNCTIONS
+
+Create a secure backend functions architecture.
+
+Use Firebase Cloud Functions with TypeScript.
+
+Functions must handle privileged operations.
+
+Prepare callable or HTTP functions for:
+
+- staff invitation creation.
+- staff invitation acceptance.
+- invitation revocation.
+- staff role assignment.
+- staff suspension.
+- staff reactivation.
+- staff access revocation.
+- Super Admin bootstrap.
+- protected profile updates.
+- administrative audit logging.
+- secure business setting updates.
+
+Use authentication checks.
+
+Use role checks.
+
+Validate every input.
+
+Use transactions where multiple records must be updated together.
+
+Prevent unauthorised role escalation.
+
+Do not expose Firebase Admin SDK credentials to the frontend.
+
+Do not put privileged operations in client-side JavaScript.
+
+Keep function names, request schemas and response structures documented.
+
+---
+
+# PART 11 — SECURITY RULES
+
+Security must be designed before enabling real customer data.
+
+Create Firestore Security Rules.
+
+Required principles:
+
+1. Unauthenticated visitors may only access explicitly public website content and active public service information.
+2. Customers can access their own permitted profiles.
+3. Customers cannot read other customers' private records.
+4. Customers cannot assign themselves staff roles.
+5. Customers cannot modify administrative settings.
+6. Customers cannot modify payment verification records.
+7. Staff can access only records required for their authorised role.
+8. Operators cannot access business-wide financial reports.
+9. Receptionists can access operational customer and booking information required for their duties.
+10. Managers have only their configured permissions.
+11. Accountants receive financial access only where authorised.
+12. Only Super Admin-authorised backend operations can change protected roles.
+13. Audit logs are not directly writable or editable by ordinary clients.
+14. Payment events are protected.
+15. Private documents are accessible only to authorised users.
+
+Create Storage Rules with corresponding restrictions.
+
+Never rely only on hiding frontend buttons.
+
+Test the rules using Firebase Emulator Suite.
+
+Deny access by default when a permission is not explicitly granted.
+
+---
+
+# PART 12 — FIREBASE APP CHECK AND ABUSE PROTECTION
+
+Prepare Firebase App Check.
+
+Configure supported providers for the deployed application.
+
+Do not enable enforcement blindly before verifying valid clients.
+
+Implement:
+- App Check configuration.
+- Environment-specific setup.
+- Emulator handling.
+- Verification documentation.
+- Gradual enforcement procedure.
+
+Add suitable validation and abuse protection to privileged operations.
+
+Never expose private server keys in the browser.
+
+---
+
+# PART 13 — GOOGLE ANALYTICS
+
+Integrate Google Analytics 4 or Firebase Analytics where supported.
+
+Track meaningful events:
+
+- page_view
+- service_view
+- booking_started
+- booking_step_completed
+- booking_abandoned
+- login_success
+- login_failure
+- profile_updated
+- language_changed
+- staff_login
+- staff_invitation_accepted
+
+Do not send:
+- Phone numbers.
+- Customer names.
+- Email addresses.
+- Payment credentials.
+- Private booking notes.
+- Other personally identifiable customer information.
+
+Analytics must be privacy-conscious.
+
+Separate development analytics from production analytics.
+
+Prepare the data so that Phase 5 can display actual traffic and engagement reports.
+
+Do not claim GA4 traffic statistics exist until the measurement property is configured and real events have been received.
+
+---
+
+# PART 14 — GOOGLE PROFILE AND ACCOUNT EXPERIENCE
+
+Connect the existing customer UI to real authenticated identity data.
+
+The following must reflect the actual authenticated customer:
+
+- Customer avatar.
+- Customer name.
+- Email.
+- Verification indicator.
+- Profile menu.
+- Account settings.
+- Customer dashboard greeting.
+
+The same customer identity must be available consistently throughout the customer portal.
+
+Preserve the existing morphic glass customer navigation.
+
+Keep all four languages working.
+
+Do not introduce fake Google profile information.
+
+---
+
+# PART 15 — CONNECT EXISTING FRONTEND MODULES TO REAL DATA
+
+Inspect every major frontend area.
+
+Connect the following to the backend foundation.
+
+PUBLIC WEBSITE:
+- Services from Firestore.
+- Website content from Firestore.
+- Configured business location and contact information.
+- Wellness gallery images from Storage or configured public assets.
+
+CUSTOMER:
+- Authenticated profile.
+- Preferred language.
+- Phone number and verification status.
+- Account information.
+- Persistent customer preferences.
+
+RECEPTIONIST:
+- Real staff identity.
+- Permission-aware navigation.
+- Database-backed service list.
+- Database-backed customer directory where permitted.
+- Database-backed bookings when booking records are created.
+
+OPERATOR:
+- Real staff identity.
+- Authorised operator role.
+- Assigned service information.
+- Permission-aware profile.
+
+SUPER ADMIN:
+- Staff records.
+- Invitations.
+- Role configuration.
+- Service management data.
+- Resource configuration data.
+- Business settings.
+- Audit log access.
+
+Do not invent records to make a screen look populated.
+
+If the database is empty, show professional empty states with useful actions.
+
+Do not remove the existing dashboard designs.
+
+---
+
+# PART 16 — TIMEZONE AND DATE HANDLING
+
+The business operates in Ethiopia.
+
+Use:
+
+Africa/Addis_Ababa.
+
+Store timestamps consistently using Firestore Timestamp or a suitable UTC representation.
+
+Convert to the business timezone for display.
+
+Use a reusable time utility.
+
+All time inputs and displayed times must use:
+
+HH:mm
+
+Examples:
+06:00
+09:30
+14:45
+18:00
+23:30
+
+Never display AM/PM.
+
+Never allow language selection to change the 24-hour format.
+
+Keep booking dates and times separate where necessary to prevent timezone conversion errors.
+
+Do not confuse local business time with UTC storage.
+
+---
+
+# PART 17 — ERROR HANDLING AND OBSERVABILITY
+
+Implement centralised error handling.
+
+Create meaningful error messages for:
+
+- Authentication failure.
+- Permission denied.
+- Firestore unavailable.
+- Storage upload failure.
+- Invalid form data.
+- Expired invitation.
+- Duplicate invitation.
+- Missing Firebase configuration.
+- Network interruption.
+- Session expiry.
+
+Do not expose internal stack traces or secrets to customers.
+
+Add appropriate application logging.
+
+Ensure backend logs contain enough information to investigate failures without unnecessarily exposing personal data.
+
+Create a central error reporting structure.
+
+---
+
+# PART 18 — BACKUPS AND DATA RELIABILITY
+
+Prepare a documented Firebase data protection strategy.
+
+Include:
+- Firestore backup planning.
+- Storage backup planning.
+- Export and restore procedures.
+- Retention considerations.
+- Recovery procedures.
+- Production versus development project separation.
+
+Do not claim backups are active until scheduled backup infrastructure has actually been configured.
+
+Document which Firebase billing plan and services are required.
+
+---
+
+# PART 19 — DEVELOPMENT AND DEPLOYMENT ENVIRONMENTS
+
+Separate:
+
+DEVELOPMENT
+STAGING
+PRODUCTION
+
+Use the Firebase Emulator Suite for development where appropriate.
+
+Never allow demo data to enter production automatically.
+
+Never point a local development build at production data unintentionally.
+
+Prepare:
+- Firebase project aliases.
+- Environment files.
+- Firebase configuration.
+- Firestore rules.
+- Storage rules.
+- Cloud Functions configuration.
+- Index definitions.
+- Deployment documentation.
+
+Preserve Vercel compatibility.
+
+Do not put Firebase service-account credentials in Vercel frontend environment variables.
+
+---
+
+# PART 20 — TESTING REQUIREMENTS
+
+Create automated tests where appropriate.
+
+Test:
+
+AUTHENTICATION:
+- Google sign-in.
+- Sign-out.
+- Session restoration.
+- Account switching.
+- Unauthenticated access.
+
+CUSTOMER:
+- Profile creation.
+- Profile updates.
+- Google identity synchronisation.
+- Verified phone preservation.
+- Language persistence.
+- UID-based identity.
+
+STAFF:
+- Invitation creation.
+- Invitation acceptance.
+- Incorrect email rejection.
+- Expired invitation rejection.
+- Duplicate invitation handling.
+- Role changes.
+- Staff suspension.
+- Permission enforcement.
+
+DATABASE:
+- Correct reads.
+- Correct writes.
+- Unauthorized reads denied.
+- Unauthorized writes denied.
+- Pagination.
+- Data validation.
+
+STORAGE:
+- Valid upload.
+- Invalid file rejection.
+- Unauthorized upload rejection.
+- Correct file access.
+
+GENERAL:
+- All four languages.
+- Arabic RTL.
+- 24-hour time formatting.
+- Mobile responsiveness.
+- Existing customer navigation.
+- Existing admin and staff interfaces.
+
+Run:
+- Production build.
+- TypeScript checks.
+- Lint checks.
+- Firebase rule tests.
+- Function tests.
+- Relevant integration tests.
+
+---
+
+# PART 21 — PHASE 2 EXCLUSIONS
+
+Do not implement the complete booking availability engine in this phase.
+
+Do not yet implement:
+- Resource capacity calculations.
+- Live appointment slot generation.
+- Atomic resource reservation.
+- Double-booking prevention.
+- Automatic deposit calculation.
+- Actual Chapa transactions.
+- Actual Telebirr transactions.
+- Live payment webhooks.
+- Automated no-show management.
+
+These belong to the following implementation phases.
+
+However, create the necessary data structures and service interfaces so these features can be integrated without redesigning the database.
+
+Do not create fake payment confirmations.
+
+Do not create fake verified phone numbers.
+
+Do not create fake Google authentication.
+
+---
+
+# PART 22 — FINAL ACCEPTANCE CRITERIA
+
+Phase 2 is complete only when:
+
+1. Existing AURA frontend remains intact.
+2. Firebase is connected to the intended project.
+3. Configuration validation works.
+4. Real Google authentication works when OAuth configuration is supplied.
+5. Customer identity is correctly stored by Firebase UID.
+6. Google name, email and profile photo populate the customer account.
+7. Existing customer preferences are preserved.
+8. Phone verification is separated from Google authentication.
+9. Staff invitation architecture works.
+10. Invited staff email matching is enforced.
+11. Backend role assignment works securely.
+12. Super Admin bootstrap is protected.
+13. Firestore collections and models are documented.
+14. Firestore reads and writes are functional.
+15. Storage uploads work with permissions.
+16. Cloud Functions are deployed or clearly prepared for deployment.
+17. Firestore and Storage Rules are implemented and tested.
+18. App Check is configured appropriately.
+19. Analytics integration is prepared and correctly configured where credentials exist.
+20. Customer, receptionist, operator and admin data access is permission-aware.
+21. Audit logging works for protected administrative actions.
+22. Development and production environments are separated.
+23. The application builds successfully.
+24. No fake authentication or production business records remain.
+25. All four languages remain supported.
+26. Arabic RTL works.
+27. Every time uses the 24-hour format.
+28. A setup and deployment guide exists.
+
+---
+
+# PART 23 — EXECUTION INSTRUCTIONS
+
+Work in controlled stages.
+
+STAGE 1:
+Inspect the current source code and Firebase configuration.
+
+STAGE 2:
+Create Firebase configuration, environment validation and development setup.
+
+STAGE 3:
+Implement central authentication and Google identity.
+
+STAGE 4:
+Implement persistent customer profiles.
+
+STAGE 5:
+Implement staff invitations, roles and protected authorisation.
+
+STAGE 6:
+Create Firestore data models, repositories, indexes and rules.
+
+STAGE 7:
+Implement Storage and upload services.
+
+STAGE 8:
+Implement Cloud Functions and protected administrative operations.
+
+STAGE 9:
+Connect existing frontend modules to actual data.
+
+STAGE 10:
+Implement Analytics, App Check and operational logging.
+
+STAGE 11:
+Test all functionality and document deployment.
+
+Do not stop after writing the Firebase configuration file.
+
+Do not stop after making Google sign-in buttons clickable.
+
+Do not claim backend integration is complete simply because the application compiles.
+
+If access to Firebase Console, OAuth credentials, billing configuration or deployment authorisation is required, identify exactly what is missing and prepare the code and instructions around it.
+
+Do not invent credentials or claim external configuration has been completed.
+
+Preserve all existing successful implementation.
+
+At the end, provide:
+
+1. Firebase connection status.
+2. Authentication status.
+3. Google profile synchronisation status.
+4. Phone verification status.
+5. Staff invitation and role status.
+6. Firestore collections implemented.
+7. Storage implementation status.
+8. Cloud Functions implementation and deployment status.
+9. Security Rules test results.
+10. Analytics configuration status.
+11. Missing external configuration.
+12. Exact remaining actions required from the business owner.
+
+FINAL STANDARD:
+
+AURA must have one secure, reliable backend serving every customer, receptionist, operator and administrator.
+
+Every authenticated identity must be genuine.
+
+Every persisted business record must have a clear owner and access policy.
+
+Every privileged action must be authorised server-side.
+
+Build the real infrastructure, not a visual demonstration of infrastructure.
