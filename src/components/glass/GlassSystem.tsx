@@ -416,7 +416,7 @@ export const GlassMetricCard: React.FC<GlassMetricCardProps> = ({
           </span>
         )}
       </div>
-      <span className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-[#203D2A] tabular-nums leading-none ltr-isolate">
+      <span className="mt-3 num-display text-2xl sm:text-[1.75rem] font-semibold text-[#203D2A] leading-none ltr-isolate">
         {value}
       </span>
       {hint && <span className="mt-2 text-[11px] text-[#777B73] leading-snug">{hint}</span>}

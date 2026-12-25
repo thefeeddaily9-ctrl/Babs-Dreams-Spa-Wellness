@@ -3,17 +3,26 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  Building2,
   Clock,
   Globe,
+  HelpCircle,
   LogOut,
   Menu,
   Settings,
-  ShoppingBag,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AuraLogo } from '@/src/components/common/AuraLogo';
 import { LanguageSwitcher } from '@/src/components/common/LanguageSwitcher';
+import { PWAInstallButton } from '@/src/components/common/PWAInstallButton';
+import {
+  ADMIN_TOUR_STEPS,
+  ProductTour,
+  RECEPTION_TOUR_STEPS,
+  hasSeenTour,
+  markTourSeen,
+} from '@/src/components/common/ProductTour';
 import { ProfileAvatar } from '@/src/components/common/UiPrimitives';
 import { CustomerAvatar } from '@/src/components/customer/CustomerAvatar';
 import {
@@ -24,6 +33,7 @@ import {
   GlassTopbar,
   type NotificationItem,
 } from '@/src/components/glass/GlassSystem';
+import { useAura } from '@/src/app/providers/AuraProvider';
 import { useAuth } from '@/src/hooks/useAuth';
 import { ROLE_LABELS } from '@/src/services/auth/permissions';
 import type { PermissionKey } from '@/src/services/auth/types';
@@ -68,8 +78,26 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { bookings, businessProfile } = useAura();
   const { isAuthenticated, identity, effectiveRole, can, signOut } = useAuth();
   const isRtl = i18n.language === 'ar';
+  const portalArea = location.pathname.startsWith('/admin')
+    ? 'admin'
+    : location.pathname.startsWith('/reception')
+    ? 'reception'
+    : null;
+  const tourStorageKey = portalArea ? `babs_tour_done_${portalArea}_v1` : null;
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // Auto-open Canva-style walkthrough once on first visit to Reception or Super Admin
+  useEffect(() => {
+    if (!tourStorageKey) return;
+    if (hasSeenTour(tourStorageKey)) return;
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [tourStorageKey]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -91,7 +119,6 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
     : userRoleLabel;
   const resolvedPhoto = isAuthenticated && identity ? identity.photoURL : null;
 
-  // Enforce RBAC visibility when authenticated with a staff role; preview mode shows structure
   const visibleNavItems = useMemo(() => {
     if (!isAuthenticated || !effectiveRole || effectiveRole === 'SUPER_ADMIN') {
       return navItems;
@@ -114,25 +141,38 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const areaTitle = t(areaTitleKey);
   const areaSubtitle = t(areaSubtitleKey);
 
+  const pendingSmsCount = bookings.filter(
+    (b) =>
+      b.requestStatus === 'PAYMENT_PENDING' ||
+      (b.bookingStatus === 'Awaiting Deposit' && b.financialPaymentState !== 'PAID')
+  ).length;
+
   const notifications: NotificationItem[] = useMemo(() => {
-    if (!location.pathname.startsWith('/admin')) return [];
-    return [
-      {
-        id: 'shop-unified',
-        title: t('adminDashboard.notifShopUnifiedTitle'),
-        description: t('adminDashboard.notifShopUnifiedDesc'),
-        tone: 'info',
-        onClick: () => navigate('/admin/shop'),
-      },
-      {
-        id: 'capacity-check',
-        title: t('adminDashboard.notifCapacityTitle'),
-        description: t('adminDashboard.notifCapacityDesc'),
+    if (!location.pathname.startsWith('/admin') && !location.pathname.startsWith('/reception')) {
+      return [];
+    }
+    const items: NotificationItem[] = [];
+    if (pendingSmsCount > 0) {
+      items.push({
+        id: 'pending-bank-sms',
+        title: `${pendingSmsCount} booking(s) waiting for bank SMS`,
+        description: 'Confirm once you verify the transfer message from your bank or Telebirr.',
         tone: 'warning',
-        onClick: () => navigate('/admin/resources'),
-      },
-    ];
-  }, [location.pathname, navigate, t]);
+        onClick: () =>
+          navigate(location.pathname.startsWith('/admin') ? '/admin/bookings' : '/reception/payments'),
+      });
+    }
+    if (!businessProfile.phoneNumberConfigured && location.pathname.startsWith('/admin')) {
+      items.push({
+        id: 'phone-pending',
+        title: t('babs.notifPhoneTitle', 'Business phone not configured'),
+        description: t('babs.notifPhoneDesc', 'Add real phone, WhatsApp, and Telegram details in Business & Contact.'),
+        tone: 'info',
+        onClick: () => navigate('/admin/business'),
+      });
+    }
+    return items;
+  }, [location.pathname, navigate, t, pendingSmsCount, businessProfile.phoneNumberConfigured]);
 
   const profileMenuItems = useMemo(() => {
     const items = [
@@ -146,10 +186,10 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
     if (location.pathname.startsWith('/admin')) {
       items.push(
         {
-          id: 'shop-mgmt',
-          label: t('navigation.shopManagement'),
-          icon: ShoppingBag,
-          onClick: () => navigate('/admin/shop'),
+          id: 'business-contact',
+          label: t('babs.navBusinessContact', 'Business & Contact'),
+          icon: Building2,
+          onClick: () => navigate('/admin/business'),
         },
         {
           id: 'admin-settings',
@@ -201,6 +241,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                data-tour={`nav-${item.to}`}
                 onClick={() => triggerHaptic('light')}
                 className={({ isActive }) =>
                   `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors whitespace-nowrap ${
@@ -223,6 +264,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
         </nav>
 
         <div className="pt-4 mt-4 border-t border-[#E8E5DA] space-y-2.5">
+          <PWAInstallButton compact className="w-full" />
           <div className="flex items-center gap-2.5 px-2">
             {avatarNode}
             <div className="min-w-0">
@@ -232,7 +274,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           </div>
           <Link
             to="/"
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#777B73] hover:text-[#315B36] hover:bg-[#65A84F]/10 transition-colors"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#777B73] hover:text-[#315B36] hover:bg-[#65A84F]/10 transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180 shrink-0" />
             <span className="truncate">{t('common.backToWebsite')}</span>
@@ -251,7 +293,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                 setSidebarOpen(true);
               }}
               aria-label={t('common.open')}
-              className="lg:hidden rounded-xl p-2 text-[#203D2A] hover:bg-[#65A84F]/10 cursor-pointer shrink-0"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#203D2A] hover:bg-[#65A84F]/10 cursor-pointer shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -274,6 +316,20 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               <Clock className="h-3 w-3 text-[#65A84F]" />
               {nowClock.date} · {nowClock.time}
             </span>
+            {portalArea && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setTourOpen(true);
+                }}
+                aria-label="Start guided tour"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D5AA55]/50 bg-[#D5AA55]/14 hover:bg-[#D5AA55]/24 px-2.5 py-1 text-[11px] font-semibold text-[#5E4514] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-[#A8794F]" />
+                <span className="hidden sm:inline">Guide</span>
+              </button>
+            )}
             <LanguageSwitcher tone="light" />
             <GlassNotificationPanel
               title={t('adminDashboard.notificationsTitle')}
@@ -322,7 +378,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                     type="button"
                     onClick={() => setSidebarOpen(false)}
                     aria-label={t('common.close')}
-                    className="p-1.5 rounded-lg text-[#777B73] hover:bg-[#65A84F]/10 cursor-pointer"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#777B73] hover:bg-[#65A84F]/10 cursor-pointer shrink-0"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -337,7 +393,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                         end={item.end}
                         onClick={() => triggerHaptic('light')}
                         className={({ isActive }) =>
-                          `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${
+                          `flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
                             isActive
                               ? 'bg-[#65A84F] text-white'
                               : 'text-[#292E29] hover:bg-[#65A84F]/10'
@@ -350,13 +406,16 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                     );
                   })}
                 </nav>
-                <Link
-                  to="/"
-                  className="mt-4 pt-4 border-t border-[#E8E5DA] flex items-center gap-2 text-xs font-medium text-[#777B73]"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-                  {t('common.backToWebsite')}
-                </Link>
+                <div className="mt-4 pt-4 border-t border-[#E8E5DA] space-y-2.5">
+                  <PWAInstallButton compact className="w-full" />
+                  <Link
+                    to="/"
+                    className="flex min-h-[44px] items-center gap-2 text-xs font-medium text-[#777B73]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                    {t('common.backToWebsite')}
+                  </Link>
+                </div>
               </motion.aside>
             </div>
           )}
@@ -409,6 +468,18 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           </nav>
         )}
       </div>
+
+      {portalArea && (
+        <ProductTour
+          open={tourOpen}
+          steps={portalArea === 'admin' ? ADMIN_TOUR_STEPS : RECEPTION_TOUR_STEPS}
+          tourTitle={portalArea === 'admin' ? 'Admin Guide' : 'Reception Guide'}
+          onClose={() => {
+            if (tourStorageKey) markTourSeen(tourStorageKey);
+            setTourOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 };

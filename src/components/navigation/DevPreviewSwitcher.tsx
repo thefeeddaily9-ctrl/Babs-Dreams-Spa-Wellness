@@ -3,11 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import {
-  Briefcase,
   Globe,
   Layers,
   ShieldCheck,
-  User,
   Users,
   Vibrate,
   X,
@@ -36,27 +34,18 @@ export const DevPreviewSwitcher: React.FC = () => {
         p.startsWith('/book') ||
         p === '/login',
     },
-    { label: t('navigation.customerPortal'), path: '/account', icon: User, match: (p: string) => p.startsWith('/account') },
     { label: t('navigation.receptionist'), path: '/reception', icon: Users, match: (p: string) => p.startsWith('/reception') },
-    { label: t('navigation.serviceOperator'), path: '/staff', icon: Briefcase, match: (p: string) => p.startsWith('/staff') },
     { label: t('navigation.superAdmin'), path: '/admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin') },
   ];
 
-  const onMobileBottomBarRoute =
-    location.pathname.startsWith('/account') || location.pathname.startsWith('/staff');
   const onPortalSidebarRoute =
     location.pathname.startsWith('/admin') ||
-    location.pathname.startsWith('/reception') ||
-    location.pathname.startsWith('/staff');
+    location.pathname.startsWith('/reception');
 
   return (
     <div
-      className={`fixed z-40 transition-all ${
+      className={`fixed z-40 transition-all bottom-4 ${
         onPortalSidebarRoute ? 'end-4' : 'start-4'
-      } ${
-        onMobileBottomBarRoute
-          ? 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))] lg:bottom-4'
-          : 'bottom-4'
       }`}
     >
       <AnimatePresence>

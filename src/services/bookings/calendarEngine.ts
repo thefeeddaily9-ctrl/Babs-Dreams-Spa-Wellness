@@ -4,14 +4,27 @@ import type {
   BookingStatus,
   OpeningHoursItem,
   PaymentStatus,
+  ServiceCapacity,
   ServiceCategory,
   SpaResource,
   SpaService,
   StaffMember,
 } from '@/src/types';
 import type { FirestoreBookingDoc } from './bookingRepository';
-import { parseTimeToMinutes, timeRangesOverlap } from './groupBooking';
-import { formatAddisDateIso, pad2 } from '@/src/utils/timeFormat';
+import {
+  computeServiceAvailabilityAt,
+  getBookingEpochInterval,
+  isBookingOccupying,
+  isIntervalWithinOpeningHours,
+  UNCONFIGURED_SCHEDULING_BLOCK_MINUTES,
+} from './capacityEngine';
+import {
+  addDaysToIsoDate,
+  formatAddisDateIso,
+  pad2,
+  resolveEffectiveEndDate,
+  toMinutes24,
+} from '@/src/utils/timeFormat';
 import type { CalendarFilterState, CalendarViewMode } from '@/src/components/calendar/calendarTypes';
 
 // ---------------------------------------------------------------------------
@@ -31,9 +44,7 @@ export function formatIsoDate(date: Date): string {
 }
 
 export function addDaysIso(iso: string, days: number): string {
-  const d = parseIsoDate(iso);
-  d.setDate(d.getDate() + days);
-  return formatIsoDate(d);
+  return addDaysToIsoDate(iso, days);
 }
 
 export function addMonthsIso(iso: string, months: number): string {
@@ -46,12 +57,9 @@ export function addMonthsIso(iso: string, months: number): string {
   return formatIsoDate(d);
 }
 
-/**
- * Returns the Monday YYYY-MM-DD of the week containing `isoDate` (ISO 8601 week).
- */
 export function getWeekStartMonday(isoDate: string): string {
   const d = parseIsoDate(isoDate);
-  const dow = d.getDay(); // 0=Sun..6=Sat
+  const dow = d.getDay();
   const diff = dow === 0 ? -6 : 1 - dow;
   d.setDate(d.getDate() + diff);
   return formatIsoDate(d);
@@ -62,9 +70,6 @@ export function getWeekDates(isoDate: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDaysIso(start, i));
 }
 
-/**
- * Returns 42 ISO dates (6 weeks, Monday-first) covering the month of `isoDate`.
- */
 export function getMonthGridDates(isoDate: string): string[] {
   const d = parseIsoDate(isoDate);
   const firstOfMonth = formatIsoDate(new Date(d.getFullYear(), d.getMonth(), 1, 12, 0, 0));
@@ -91,7 +96,6 @@ export function getVisibleDateRange(
     const grid = getMonthGridDates(anchorDate);
     return { startDate: grid[0], endDate: grid[grid.length - 1] };
   }
-  // Schedule/list view covers 30 days centered slightly forward from anchor
   return {
     startDate: addDaysIso(anchorDate, -3),
     endDate: addDaysIso(anchorDate, 27),
@@ -153,7 +157,7 @@ export function getAddisTodayIso(): string {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Business Operating Hours Resolution (never assumes 24-hour operation)
+// 2. Business Operating Hours Resolution (24/7-aware: supports 00:00–24:00)
 // ---------------------------------------------------------------------------
 
 export interface ResolvedDayHours {
@@ -164,6 +168,7 @@ export interface ResolvedDayHours {
   closeHour: number;
   openMinutes: number;
   closeMinutes: number;
+  is24Hours: boolean;
 }
 
 const DAY_INDEX_TO_NAMES: Record<number, string[]> = {
@@ -188,63 +193,59 @@ export function resolveBusinessHoursForDate(
   });
 
   if (matched) {
-    const openMin = parseTimeToMinutes(matched.open);
-    const closeMin = parseTimeToMinutes(matched.close);
-    const safeOpen = openMin >= 0 ? openMin : 8 * 60;
-    const safeClose = closeMin > safeOpen ? closeMin : 21 * 60;
+    const openMin = toMinutes24(matched.open || '00:00');
+    const closeMin = matched.close === '24:00' ? 1440 : toMinutes24(matched.close || '24:00');
+    const is24Hours = !matched.closed && openMin === 0 && closeMin >= 1440;
+    const safeClose = closeMin > openMin ? closeMin : 1440;
     return {
-      open: matched.open || '08:00',
-      close: matched.close || '21:00',
+      open: matched.open || '00:00',
+      close: matched.close || '24:00',
       closed: matched.closed,
-      openHour: Math.floor(safeOpen / 60),
-      closeHour: Math.ceil(safeClose / 60),
-      openMinutes: safeOpen,
+      openHour: Math.floor(openMin / 60),
+      closeHour: Math.min(24, Math.ceil(safeClose / 60)),
+      openMinutes: openMin,
       closeMinutes: safeClose,
+      is24Hours,
     };
   }
 
   return {
-    open: '08:00',
-    close: '21:00',
+    open: '00:00',
+    close: '24:00',
     closed: false,
-    openHour: 8,
-    closeHour: 21,
-    openMinutes: 8 * 60,
-    closeMinutes: 21 * 60,
+    openHour: 0,
+    closeHour: 24,
+    openMinutes: 0,
+    closeMinutes: 1440,
+    is24Hours: true,
   };
 }
 
+/**
+ * Returns full 24-hour grid bounds { startHour: 0, endHour: 23 } when operating 24/7.
+ */
 export function getGridHourBounds(
   dates: string[],
   openingHours: OpeningHoursItem[],
-  bookings: BookingRecord[]
+  _bookings: BookingRecord[]
 ): { startHour: number; endHour: number } {
+  const any24 = dates.some((d) => resolveBusinessHoursForDate(d, openingHours).is24Hours);
+  if (any24 || openingHours.length === 0) {
+    return { startHour: 0, endHour: 23 };
+  }
+
   let startHour = 23;
   let endHour = 0;
-
   for (const d of dates) {
     const h = resolveBusinessHoursForDate(d, openingHours);
     if (!h.closed) {
       startHour = Math.min(startHour, h.openHour);
-      endHour = Math.max(endHour, h.closeHour);
+      endHour = Math.max(endHour, Math.min(23, h.closeHour));
     }
   }
-
   if (startHour > endHour) {
-    startHour = 8;
-    endHour = 21;
+    return { startHour: 0, endHour: 23 };
   }
-
-  // Expand cleanly if any real booking falls slightly outside configured hours
-  const dateSet = new Set(dates);
-  for (const bk of bookings) {
-    if (!dateSet.has(bk.date)) continue;
-    const s = parseTimeToMinutes(bk.startTime);
-    const e = parseTimeToMinutes(bk.endTime);
-    if (s >= 0) startHour = Math.min(startHour, Math.floor(s / 60));
-    if (e >= 0) endHour = Math.max(endHour, Math.ceil(e / 60));
-  }
-
   return {
     startHour: Math.max(0, startHour),
     endHour: Math.min(23, Math.max(startHour + 1, endHour)),
@@ -252,8 +253,64 @@ export function getGridHourBounds(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Google Calendar-Style Overlap Column Packing Algorithm
+// 3. Overnight Projection & Overlap Column Packing Algorithm
 // ---------------------------------------------------------------------------
+
+export interface BookingDaySegment {
+  booking: BookingRecord;
+  startMin: number;
+  endMin: number;
+  isOvernightStart: boolean;
+  isOvernightContinuation: boolean;
+}
+
+/**
+ * Projects bookings onto a specific calendar date (YYYY-MM-DD), cleanly rendering
+ * overnight spans (e.g. 23:30–00:30) as a tail ending at 24:00 on Day 1 and a
+ * continuation starting at 00:00 on Day 2 WITHOUT duplicating the booking record.
+ */
+export function projectBookingsForDate(
+  bookings: BookingRecord[],
+  targetDate: string
+): BookingDaySegment[] {
+  const segments: BookingDaySegment[] = [];
+
+  for (const bk of bookings) {
+    const effEndDate = resolveEffectiveEndDate(bk.date, bk.startTime, bk.endTime, bk.endDate);
+    if (bk.date === targetDate) {
+      const startMin = toMinutes24(bk.startTime);
+      const crosses = effEndDate > bk.date;
+      const endMin = crosses
+        ? 1440
+        : Math.max(startMin + 15, toMinutes24(bk.endTime));
+      segments.push({
+        booking: bk,
+        startMin,
+        endMin: Math.min(1440, endMin),
+        isOvernightStart: crosses,
+        isOvernightContinuation: false,
+      });
+    } else if (effEndDate === targetDate && bk.date < targetDate) {
+      const endMin = toMinutes24(bk.endTime);
+      if (endMin > 0) {
+        segments.push({
+          booking: bk,
+          startMin: 0,
+          endMin: Math.min(1440, Math.max(15, endMin)),
+          isOvernightStart: false,
+          isOvernightContinuation: true,
+        });
+      }
+    }
+  }
+
+  return segments.sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+}
+
+export function doesBookingTouchDate(bk: BookingRecord, targetDate: string): boolean {
+  const effEndDate = resolveEffectiveEndDate(bk.date, bk.startTime, bk.endTime, bk.endDate);
+  return bk.date <= targetDate && effEndDate >= targetDate;
+}
 
 export interface PositionedBooking {
   booking: BookingRecord;
@@ -263,31 +320,20 @@ export interface PositionedBooking {
   totalLanes: number;
   topPx: number;
   heightPx: number;
+  isOvernightStart?: boolean;
+  isOvernightContinuation?: boolean;
 }
 
-/**
- * Packs overlapping bookings on a single day or lane into side-by-side columns
- * so no appointment ever obscures another.
- */
-export function computeOverlapLayout(
-  dayBookings: BookingRecord[],
+export function computeOverlapLayoutForSegments(
+  segments: BookingDaySegment[],
   gridStartHour: number,
-  hourHeightPx = 68,
-  minHeightPx = 44
+  hourHeightPx = 64,
+  minHeightPx = 38
 ): PositionedBooking[] {
-  const normalized = dayBookings
-    .map((booking) => {
-      const s = parseTimeToMinutes(booking.startTime);
-      const e = parseTimeToMinutes(booking.endTime);
-      const startMin = s >= 0 ? s : gridStartHour * 60;
-      const endMin = e > startMin ? e : startMin + 45;
-      return { booking, startMin, endMin };
-    })
-    .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+  const sorted = [...segments].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
 
-  // Build connected clusters of overlapping events
-  const clusters: Array<typeof normalized> = [];
-  for (const item of normalized) {
+  const clusters: Array<typeof sorted> = [];
+  for (const item of sorted) {
     const lastCluster = clusters[clusters.length - 1];
     if (lastCluster && lastCluster.some((other) => item.startMin < other.endMin)) {
       lastCluster.push(item);
@@ -324,6 +370,8 @@ export function computeOverlapLayout(
         totalLanes,
         topPx: Math.max(0, rawTop),
         heightPx: Math.max(minHeightPx, rawHeight - 2),
+        isOvernightStart: entry.isOvernightStart,
+        isOvernightContinuation: entry.isOvernightContinuation,
       });
     }
   }
@@ -331,23 +379,38 @@ export function computeOverlapLayout(
   return results;
 }
 
-// ---------------------------------------------------------------------------
-// 4. Category Color System & Separate Status Indicators (never color alone!)
-// ---------------------------------------------------------------------------
-
-export interface CategoryPalette {
-  key: string;
-  label: string;
-  cardBg: string;
-  cardBorder: string;
-  accentBar: string;
-  textPrimary: string;
-  textMuted: string;
-  darkBg: string;
-  darkBorder: string;
-  darkText: string;
-  dotColor: string;
+export function computeOverlapLayout(
+  dayBookings: BookingRecord[],
+  gridStartHour: number,
+  hourHeightPx = 64,
+  minHeightPx = 38
+): PositionedBooking[] {
+  const segments: BookingDaySegment[] = dayBookings.map((booking) => {
+    const effEndDate = resolveEffectiveEndDate(
+      booking.date,
+      booking.startTime,
+      booking.endTime,
+      booking.endDate
+    );
+    const startMin = toMinutes24(booking.startTime);
+    const crosses = effEndDate > booking.date;
+    const endMin = crosses
+      ? 1440
+      : Math.max(startMin + 15, toMinutes24(booking.endTime));
+    return {
+      booking,
+      startMin,
+      endMin: Math.min(1440, endMin),
+      isOvernightStart: crosses,
+      isOvernightContinuation: false,
+    };
+  });
+  return computeOverlapLayoutForSegments(segments, gridStartHour, hourHeightPx, minHeightPx);
 }
+
+// ---------------------------------------------------------------------------
+// 4. Category Color System & VIP Visual Distinction
+// ---------------------------------------------------------------------------
 
 export interface CategoryVisual {
   bgClass: string;
@@ -368,14 +431,33 @@ export function getCategoryPalette(
   const idLower = serviceId.toLowerCase();
 
   let key = 'neutral';
-  if (idLower.includes('couple')) key = 'couples';
-  else if (idLower.includes('moroccan') || idLower.includes('hammam')) key = 'moroccan';
+  if (idLower.includes('vip') || svc?.isVip) key = 'vip';
+  else if (idLower.includes('couple')) key = 'couples';
+  else if (idLower.includes('morocc') || idLower.includes('hammam')) key = 'moroccan';
   else if (category === 'Massage') key = 'massage';
   else if (category === 'Bath & Thermal') key = 'thermal';
   else if (category === 'Hands & Feet') key = 'hands';
   else if (category === 'Grooming') key = 'grooming';
 
   const palettes: Record<string, { light: CategoryVisual; dark: CategoryVisual }> = {
+    vip: {
+      light: {
+        bgClass: 'bg-[#FBF3DA]/95 hover:bg-[#F5E8C3]',
+        borderClass: 'border-[#C99B3B]/65',
+        accentClass: 'bg-[#A6781E]',
+        titleClass: 'text-[#4A330B]',
+        metaClass: 'text-[#6B4A10]/90',
+        dotHex: '#C99B3B',
+      },
+      dark: {
+        bgClass: 'bg-[#3D3117]/95 hover:bg-[#4A3B1C]',
+        borderClass: 'border-[#D5AA55]/60',
+        accentClass: 'bg-[#D5AA55]',
+        titleClass: 'text-[#FAF0D0]',
+        metaClass: 'text-[#E3C685]',
+        dotHex: '#D5AA55',
+      },
+    },
     massage: {
       light: {
         bgClass: 'bg-[#E9F3E5]/95 hover:bg-[#E1EEDB]',
@@ -508,22 +590,22 @@ export function getCategoryPalette(
 }
 
 // ---------------------------------------------------------------------------
-// 5. Conflict Detection (Staff, Resource, Business Hours, Off-Shift)
+// 5. Conflict Detection (Capacity-based & 24/7 Overnight-safe; NO Staff conflicts)
 // ---------------------------------------------------------------------------
 
 export interface BookingConflict {
   bookingId: string;
-  type: 'STAFF_OVERLAP' | 'RESOURCE_OVERLAP' | 'OUTSIDE_HOURS' | 'STAFF_UNAVAILABLE';
+  type: 'RESOURCE_OVERLAP' | 'OUTSIDE_HOURS';
   message: string;
 }
 
-const NON_BLOCKING_STATUSES = new Set<BookingStatus>(['Cancelled', 'No-show', 'Expired']);
-
 export function detectBookingConflicts(
   bookings: BookingRecord[],
-  staff: StaffMember[],
-  resources: SpaResource[],
-  openingHours: OpeningHoursItem[]
+  _staff: StaffMember[],
+  _resources: SpaResource[],
+  openingHours: OpeningHoursItem[],
+  capacities?: ServiceCapacity[],
+  services?: SpaService[]
 ): Map<string, BookingConflict[]> {
   const conflicts = new Map<string, BookingConflict[]>();
   const add = (bookingId: string, c: BookingConflict) => {
@@ -532,99 +614,40 @@ export function detectBookingConflicts(
     conflicts.set(bookingId, arr);
   };
 
-  const staffMap = new Map(staff.map((s) => [s.id, s]));
-  const active = bookings.filter((b) => !NON_BLOCKING_STATUSES.has(b.bookingStatus));
+  const active = bookings.filter((b) => isBookingOccupying(b));
 
-  // Business hours & staff status checks
   for (const bk of active) {
-    const hrs = resolveBusinessHoursForDate(bk.date, openingHours);
-    const sMin = parseTimeToMinutes(bk.startTime);
-    const eMin = parseTimeToMinutes(bk.endTime);
-    if (hrs.closed) {
+    const [startEpoch, endEpoch] = getBookingEpochInterval(bk);
+    const durationMin = Math.max(15, endEpoch - startEpoch);
+    const hrsCheck = isIntervalWithinOpeningHours(bk.date, bk.startTime, durationMin, openingHours);
+    if (!hrsCheck.allowed) {
       add(bk.id, {
         bookingId: bk.id,
         type: 'OUTSIDE_HOURS',
-        message: 'Scheduled on a closed day.',
-      });
-    } else if (sMin >= 0 && eMin >= 0 && (sMin < hrs.openMinutes || eMin > hrs.closeMinutes)) {
-      add(bk.id, {
-        bookingId: bk.id,
-        type: 'OUTSIDE_HOURS',
-        message: `Outside business hours (${hrs.open}–${hrs.close}).`,
+        message: hrsCheck.reason || 'Outside operating hours.',
       });
     }
 
-    const member = staffMap.get(bk.assignedStaffId);
-    if (member && (member.status === 'Suspended' || member.availability === 'Off Shift')) {
-      add(bk.id, {
-        bookingId: bk.id,
-        type: 'STAFF_UNAVAILABLE',
-        message: `${member.name} is ${member.status === 'Suspended' ? 'suspended' : 'off shift'}.`,
+    if (capacities && capacities.length > 0) {
+      const snap = computeServiceAvailabilityAt({
+        serviceId: bk.serviceId,
+        date: bk.date,
+        startTime: bk.startTime,
+        durationMinutes: durationMin,
+        bookings: active,
+        capacities,
+        services,
+        excludeBookingId: bk.id,
       });
-    }
-  }
-
-  // Pairwise overlap checks per date
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i];
-      const b = active[j];
-      if (a.date !== b.date) continue;
-      if (!timeRangesOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) continue;
-
-      const staffIdsA = new Set(
-        a.participants && a.participants.length > 0
-          ? a.participants.map((p) => p.assignedOperatorId).filter(Boolean)
-          : [a.assignedStaffId]
-      );
-      const staffIdsB = new Set(
-        b.participants && b.participants.length > 0
-          ? b.participants.map((p) => p.assignedOperatorId).filter(Boolean)
-          : [b.assignedStaffId]
-      );
-
-      for (const sid of staffIdsA) {
-        if (sid && staffIdsB.has(sid)) {
-          const stfName = staffMap.get(sid)?.name ?? sid;
-          add(a.id, {
-            bookingId: a.id,
-            type: 'STAFF_OVERLAP',
-            message: `Staff conflict: ${stfName} also assigned to ${b.reference}.`,
-          });
-          add(b.id, {
-            bookingId: b.id,
-            type: 'STAFF_OVERLAP',
-            message: `Staff conflict: ${stfName} also assigned to ${a.reference}.`,
-          });
-        }
-      }
-
-      const resA = (a.participants?.flatMap((p) => p.assignedResourceIds) ?? [a.resourceName]).filter(
-        (r) => r && !r.toLowerCase().includes('tbd') && !r.toLowerCase().includes('spaces held')
-      );
-      const resB = new Set(
-        (b.participants?.flatMap((p) => p.assignedResourceIds) ?? [b.resourceName]).filter(
-          (r) => r && !r.toLowerCase().includes('tbd') && !r.toLowerCase().includes('spaces held')
-        )
-      );
-
-      for (const r of resA) {
-        if (!resB.has(r)) continue;
-        const baseId = r.split('#')[0];
-        const cfg = resources.find((x) => x.id === baseId || x.name === r);
-        const cap = typeof cfg?.capacity === 'number' && cfg.capacity > 0 ? cfg.capacity : 1;
-        if (cap === 1 || r.includes('#')) {
-          add(a.id, {
-            bookingId: a.id,
-            type: 'RESOURCE_OVERLAP',
-            message: `Resource conflict with ${b.reference} (${r}).`,
-          });
-          add(b.id, {
-            bookingId: b.id,
-            type: 'RESOURCE_OVERLAP',
-            message: `Resource conflict with ${a.reference} (${r}).`,
-          });
-        }
+      const needed = bk.isGroupBooking
+        ? (bk.participants?.filter((p) => p.serviceId === bk.serviceId && p.participantStatus !== 'CANCELLED' && p.participantStatus !== 'NO_SHOW').length || 1)
+        : Math.max(1, bk.participantCount ?? 1);
+      if (snap.activeUnits > 0 && snap.availableUnits < needed) {
+        add(bk.id, {
+          bookingId: bk.id,
+          type: 'RESOURCE_OVERLAP',
+          message: `Over capacity for ${snap.displayName}: ${snap.reservedUnits + needed} booked across ${snap.activeUnits} unit(s).`,
+        });
       }
     }
   }
@@ -638,7 +661,6 @@ export function detectBookingConflicts(
 
 export function countActiveFilters(filters: CalendarFilterState): number {
   let n = 0;
-  if (filters.staffId !== 'all') n++;
   if (filters.serviceId !== 'all') n++;
   if (filters.category !== 'all') n++;
   if (filters.resourceId !== 'all') n++;
@@ -662,13 +684,6 @@ export function filterCalendarBookings(
       : undefined;
 
   return bookings.filter((bk) => {
-    if (filters.staffId !== 'all') {
-      const assignedMatches = bk.assignedStaffId === filters.staffId;
-      const participantMatches =
-        bk.participants?.some((p) => p.assignedOperatorId === filters.staffId) ?? false;
-      if (!assignedMatches && !participantMatches) return false;
-    }
-
     if (filters.serviceId !== 'all') {
       const svcMatches = bk.serviceId === filters.serviceId;
       const participantSvcMatches =
@@ -689,7 +704,8 @@ export function filterCalendarBookings(
       const idNeedle = filters.resourceId.toLowerCase();
       const directMatch =
         bk.resourceName.toLowerCase().includes(needle) ||
-        bk.resourceName.toLowerCase().includes(idNeedle);
+        bk.resourceName.toLowerCase().includes(idNeedle) ||
+        (bk.capacityUnitLabel?.toLowerCase().includes(needle) ?? false);
       const participantMatch =
         bk.participants?.some((p) =>
           p.assignedResourceIds.some(
@@ -718,8 +734,8 @@ export function filterCalendarBookings(
         bk.customerPhone,
         bk.customerEmail,
         bk.serviceName,
-        bk.assignedStaffName,
         bk.resourceName,
+        bk.capacityUnitLabel ?? '',
         ...(bk.participants?.map((p) => `${p.fullName} ${p.phone ?? ''} ${p.serviceNameSnapshot}`) ?? []),
       ]
         .join(' ')
@@ -760,10 +776,9 @@ export function getBookingDisplayCustomer(bk: BookingRecord): string {
 }
 
 export function getBookingDurationMinutes(bk: BookingRecord): number {
-  const s = parseTimeToMinutes(bk.startTime);
-  const e = parseTimeToMinutes(bk.endTime);
-  if (s >= 0 && e > s) return e - s;
-  return 60;
+  const [startEpoch, endEpoch] = getBookingEpochInterval(bk);
+  const diff = endEpoch - startEpoch;
+  return diff > 0 ? diff : UNCONFIGURED_SCHEDULING_BLOCK_MINUTES;
 }
 
 // ---------------------------------------------------------------------------
@@ -800,13 +815,12 @@ export function mapFirestoreBookingToRecord(
     participantCount?: number;
     participants?: BookingRecord['participants'];
     idempotencyKey?: string;
+    endDate?: string;
     createdAt?: unknown;
   },
-  staff: StaffMember[],
+  _staff: StaffMember[],
   resources: SpaResource[]
 ): BookingRecord {
-  const firstStaffId = doc.assignedStaffUids?.[0] ?? '';
-  const firstStaff = staff.find((s) => s.id === firstStaffId);
   const firstResourceId = doc.resourceIds?.[0] ?? '';
   const firstResource = resources.find((r) => r.id === firstResourceId);
   const formatMoney = (v: number | null | undefined) =>
@@ -820,7 +834,7 @@ export function mapFirestoreBookingToRecord(
   return {
     id: doc.id,
     reference: doc.bookingReference,
-    serviceId: doc.serviceIds?.[0] ?? 'single-massage',
+    serviceId: doc.serviceIds?.[0] ?? 'single-body-massage',
     serviceName:
       doc.serviceNameSnapshots?.join(', ') || doc.serviceIds?.join(', ') || 'Spa Treatment',
     customerId: doc.customerUid,
@@ -829,11 +843,13 @@ export function mapFirestoreBookingToRecord(
     customerPhone: doc.customerPhoneSnapshot || '—',
     customerEmail: doc.customerEmailSnapshot || '—',
     date: doc.bookingDate,
+    endDate: doc.endDate,
     startTime: doc.startTime,
     endTime: doc.endTime,
-    assignedStaffId: firstStaffId || 'unassigned',
-    assignedStaffName: firstStaff?.name || (doc.assignedStaffUids?.length ? `${doc.assignedStaffUids.length} assigned` : 'Unassigned'),
+    assignedStaffId: '',
+    assignedStaffName: '',
     resourceName: firstResource?.name || firstResourceId || 'Unassigned',
+    capacityUnitLabel: firstResource?.name || firstResourceId || undefined,
     source,
     bookingStatus: FS_STATUS_MAP[doc.bookingStatus] ?? 'Awaiting Deposit',
     paymentStatus: FS_PAYMENT_MAP[doc.paymentStatus] ?? 'Pending',

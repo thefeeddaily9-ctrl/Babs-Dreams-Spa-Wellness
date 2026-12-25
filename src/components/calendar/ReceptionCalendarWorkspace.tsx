@@ -1,18 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Calendar as CalendarIcon,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
+  DoorOpen,
   Filter,
   List,
   Moon,
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
   Sun,
   UserPlus,
   Users,
@@ -20,13 +20,21 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAura } from '@/src/app/providers/AuraProvider';
+import { useAuth } from '@/src/hooks/useAuth';
 import { useRealtimeCalendarBookings } from '@/src/hooks/useRealtimeCalendarBookings';
+import { allocateGroupCapacity } from '@/src/services/bookings/capacityEngine';
+import {
+  deriveBookingFinancials,
+  isPaymentPendingRequest,
+} from '@/src/services/finance/ledgerEngine';
+import { formatEtbFromMinor } from '@/src/utils/money';
 import {
   addDaysIso,
   addMonthsIso,
-  computeOverlapLayout,
+  computeOverlapLayoutForSegments,
   countActiveFilters,
   detectBookingConflicts,
+  doesBookingTouchDate,
   filterCalendarBookings,
   getAddisTodayIso,
   getBookingDisplayCustomer,
@@ -42,12 +50,19 @@ import {
   getVisibleDateRange,
   getWeekDates,
   isSameMonth,
-  resolveBusinessHoursForDate,
+  projectBookingsForDate,
   type BookingConflict,
 } from '@/src/services/bookings/calendarEngine';
 import { parseTimeToMinutes } from '@/src/services/bookings/groupBooking';
-import { formatAddisTime24, formatTimeRange24, pad2 } from '@/src/utils/timeFormat';
+import {
+  addMinutesWithDateWrap,
+  formatAddisTime24,
+  formatBookingIntervalLabel,
+  formatTimeRange24,
+  pad2,
+} from '@/src/utils/timeFormat';
 import { BookingStatusBadge } from '@/src/components/common/StatusBadge';
+import { AvailableCapacityPanel } from '@/src/components/reception/AvailableCapacityPanel';
 import { CalendarFilterPanel } from './CalendarFilterPanel';
 import { AppointmentDetailSheet } from './AppointmentDetailSheet';
 import { QuickBookingModal } from './QuickBookingModal';
@@ -61,13 +76,13 @@ import {
 } from './calendarTypes';
 import type { BookingRecord, BookingStatus, ServiceCategory } from '@/src/types';
 
-const HOUR_HEIGHT_PX = 68;
+const HOUR_HEIGHT_PX = 64;
 const QUICK_CATEGORIES: Array<{ key: 'all' | ServiceCategory; label: string }> = [
   { key: 'all', label: 'All' },
   { key: 'Massage', label: 'Massage' },
-  { key: 'Bath & Thermal', label: 'Thermal' },
+  { key: 'Bath & Thermal', label: 'Bath' },
   { key: 'Hands & Feet', label: 'Hands & Feet' },
-  { key: 'Grooming', label: 'Grooming' },
+  { key: 'Grooming', label: 'Hair & Grooming' },
 ];
 
 function getStatusIndicatorDot(status: BookingStatus): string {
@@ -95,24 +110,65 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
   const locale = i18n.language || 'en';
   const isRtl = i18n.dir() === 'rtl';
 
-  const { services, staff, resources, cms } = useAura();
+  const {
+    services,
+    serviceCapacities,
+    resources,
+    businessProfile,
+    financialLedger,
+    rescheduleBooking,
+    pushToast,
+  } = useAura();
+  const { identity, effectiveRole } = useAuth();
+  const actorName = identity?.displayName || 'Reception Lead';
+  const actorRole = effectiveRole || 'Receptionist';
+
   const [todayIso, setTodayIso] = useState<string>(() => getAddisTodayIso());
   const [selectedDate, setSelectedDate] = useState<string>(() => getAddisTodayIso());
+  const [availabilityTime, setAvailabilityTime] = useState<string>(() => {
+    const nowStr = formatAddisTime24(new Date());
+    const [hh, mm] = nowStr.split(':').map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) return '12:00';
+    return `${pad2(hh)}:${mm < 30 ? '00' : '30'}`;
+  });
   const [view, setView] = useState<CalendarViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'schedule' : 'week'
   );
   const [organizeBy, setOrganizeBy] = useState<CalendarOrganizeMode>('appointments');
   const [themeMode, setThemeMode] = useState<CalendarThemeMode>('light');
   const [filters, setFilters] = useState<CalendarFilterState>(EMPTY_CALENDAR_FILTERS);
+  const [showPendingRequests, setShowPendingRequests] = useState(false);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [prefillSlot, setPrefillSlot] = useState<PrefillSlot | null>(null);
+  const [dragBookingId, setDragBookingId] = useState<string | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<{
+    booking: BookingRecord;
+    nextDate: string;
+    nextStartTime: string;
+    nextEndTime: string;
+    nextEndDate: string;
+    unitIds: string[];
+    unitLabel: string;
+  } | null>(null);
+  const [dropReason, setDropReason] = useState('');
+  const [resizingState, setResizingState] = useState<{
+    bookingId: string;
+    startY: number;
+    baseDurationMin: number;
+    previewDurationMin: number;
+  } | null>(null);
+  const justResizedRef = useRef(false);
   const [nowMinutes, setNowMinutes] = useState<number>(() => {
     const tStr = formatAddisTime24(new Date());
     const parsed = parseTimeToMinutes(tStr);
     return parsed >= 0 ? parsed : 12 * 60;
   });
+
+  const timeGridScrollRef = useRef<HTMLDivElement | null>(null);
+  const didAutoScrollRef = useRef(false);
 
   // Refresh Addis Ababa clock indicator every 30s
   useEffect(() => {
@@ -126,6 +182,17 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Scroll the 24-hour vertical grid to near the current hour once on mount
+  useEffect(() => {
+    if (didAutoScrollRef.current || organizeBy !== 'appointments') return;
+    if (view !== 'day' && view !== 'week') return;
+    const el = timeGridScrollRef.current;
+    if (!el) return;
+    const targetHour = Math.max(0, Math.floor(nowMinutes / 60) - 2);
+    el.scrollTop = targetHour * HOUR_HEIGHT_PX;
+    didAutoScrollRef.current = true;
+  }, [organizeBy, view, nowMinutes]);
+
   const isDark = themeMode === 'dark';
 
   const { startDate, endDate } = useMemo(
@@ -133,24 +200,232 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     [selectedDate, view]
   );
 
+  // Include 1 day prior so overnight appointments spanning midnight into startDate are loaded
+  const fetchStartDate = useMemo(() => addDaysIso(startDate, -1), [startDate]);
+
   const {
     bookings: rawBookings,
     source: dataSource,
     loading,
     error,
     connectionState,
-    lastUpdatedAt,
     refresh,
-  } = useRealtimeCalendarBookings(startDate, endDate);
+  } = useRealtimeCalendarBookings(fetchStartDate, endDate);
 
-  const filteredBookings = useMemo(
-    () => filterCalendarBookings(rawBookings, filters, services, resources),
-    [rawBookings, filters, services, resources]
+  const pendingRequestCount = useMemo(
+    () => rawBookings.filter((b) => isPaymentPendingRequest(b)).length,
+    [rawBookings]
   );
 
+  const visibleRoleBookings = useMemo(
+    () =>
+      showPendingRequests
+        ? rawBookings
+        : rawBookings.filter((b) => !isPaymentPendingRequest(b)),
+    [rawBookings, showPendingRequests]
+  );
+
+  const filteredBookings = useMemo(
+    () => filterCalendarBookings(visibleRoleBookings, filters, services, resources),
+    [visibleRoleBookings, filters, services, resources]
+  );
+
+  // Desktop drag-and-drop handler: recheck capacity across all participants before prompting confirmation
+  const handleSlotDrop = (targetDate: string, targetHour: number) => {
+    setDragOverSlot(null);
+    const id = dragBookingId;
+    setDragBookingId(null);
+    if (!id) return;
+    if (dataSource === 'live') {
+      pushToast(
+        'Server action required',
+        'Live drag-and-drop rescheduling requires verified backend endpoints.',
+        'warning'
+      );
+      return;
+    }
+    const bk = rawBookings.find((b) => b.id === id);
+    if (!bk) return;
+    const isTerminal =
+      bk.bookingStatus === 'Completed' ||
+      bk.bookingStatus === 'Cancelled' ||
+      bk.bookingStatus === 'No-show' ||
+      bk.bookingStatus === 'Expired';
+    if (isTerminal) return;
+
+    const targetStartTime = `${pad2(targetHour)}:00`;
+    if (bk.date === targetDate && bk.startTime === targetStartTime) return;
+
+    const durationMin = Math.max(15, getBookingDurationMinutes(bk));
+    const startTotal = targetHour * 60;
+    const endTotal = startTotal + durationMin;
+    const nextEndDate = endTotal >= 24 * 60 ? addDaysIso(targetDate, 1) : targetDate;
+    const wrappedEnd = endTotal % (24 * 60);
+    const nextEndTime = `${pad2(Math.floor(wrappedEnd / 60))}:${pad2(wrappedEnd % 60)}`;
+
+    const items =
+      bk.participants && bk.participants.length > 0
+        ? bk.participants.map((p) => ({ participantId: p.participantId, serviceId: p.serviceId }))
+        : [{ participantId: 'p-1', serviceId: bk.serviceId }];
+
+    const alloc = allocateGroupCapacity({
+      date: targetDate,
+      startTime: targetStartTime,
+      items,
+      bookings: rawBookings,
+      capacities: serviceCapacities,
+      services,
+      openingHours: businessProfile.openingHours,
+      excludeBookingId: bk.id,
+    });
+
+    if (!alloc.success) {
+      pushToast(
+        'Slot unavailable',
+        alloc.error ||
+          `Cannot move ${bk.customerName} to ${targetDate} ${targetStartTime} due to capacity conflict.`,
+        'warning'
+      );
+      return;
+    }
+
+    setDropReason('');
+    setPendingDrop({
+      booking: bk,
+      nextDate: targetDate,
+      nextStartTime: targetStartTime,
+      nextEndTime,
+      nextEndDate,
+      unitIds: alloc.assignments.map((a) => a.unitId),
+      unitLabel: alloc.assignments.map((a) => a.unitLabel).join(', '),
+    });
+  };
+
+  const confirmPendingDrop = () => {
+    if (!pendingDrop) return;
+    rescheduleBooking(
+      pendingDrop.booking.id,
+      pendingDrop.nextDate,
+      pendingDrop.nextStartTime,
+      pendingDrop.nextEndTime,
+      actorName,
+      actorRole,
+      {
+        nextEndDate: pendingDrop.nextEndDate,
+        nextUnitIds: pendingDrop.unitIds,
+        nextUnitLabel: pendingDrop.unitLabel,
+        reason: dropReason.trim() || 'Rescheduled via calendar drag-and-drop',
+      }
+    );
+    setPendingDrop(null);
+    setDropReason('');
+  };
+
+  // Pointer-based bottom-edge resize: extend/shrink appointment duration in 30-min steps
+  const applyDurationResize = (bk: BookingRecord, nextDurationMin: number) => {
+    if (dataSource === 'live') {
+      pushToast(
+        'Server action required',
+        'Live duration extension requires verified backend endpoints.',
+        'warning'
+      );
+      return;
+    }
+    const clamped = Math.max(30, Math.min(12 * 60, nextDurationMin));
+    const currentDur = getBookingDurationMinutes(bk);
+    if (clamped === currentDur) return;
+
+    const items =
+      bk.participants && bk.participants.length > 0
+        ? bk.participants.map((p) => ({
+            participantId: p.participantId,
+            serviceId: p.serviceId,
+            durationMinutes: clamped,
+          }))
+        : [{ participantId: 'p-1', serviceId: bk.serviceId, durationMinutes: clamped }];
+
+    const alloc = allocateGroupCapacity({
+      date: bk.date,
+      startTime: bk.startTime,
+      items,
+      bookings: rawBookings,
+      capacities: serviceCapacities,
+      services,
+      openingHours: businessProfile.openingHours,
+      excludeBookingId: bk.id,
+    });
+
+    if (!alloc.success) {
+      pushToast(
+        'Cannot extend hours',
+        alloc.error ||
+          `Not enough free room/station capacity to extend ${bk.customerName} to ${Math.floor(clamped / 60)}h ${pad2(clamped % 60)}m.`,
+        'warning'
+      );
+      return;
+    }
+
+    const wrapped = addMinutesWithDateWrap(bk.date, bk.startTime, clamped);
+    const hrs = Math.floor(clamped / 60);
+    const mins = clamped % 60;
+    const durLabel = mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    rescheduleBooking(
+      bk.id,
+      bk.date,
+      bk.startTime,
+      wrapped.endTime,
+      actorName,
+      actorRole,
+      {
+        nextEndDate: wrapped.endDate,
+        nextUnitIds: bk.assignedUnitIds ?? alloc.assignments.map((a) => a.unitId),
+        nextUnitLabel: bk.capacityUnitLabel || alloc.assignments.map((a) => a.unitLabel).join(', '),
+        reason: `Adjusted session duration to ${durLabel} via calendar`,
+      }
+    );
+  };
+
+  useEffect(() => {
+    if (!resizingState) return;
+    const onMove = (ev: PointerEvent) => {
+      const deltaY = ev.clientY - resizingState.startY;
+      const stepPx = HOUR_HEIGHT_PX / 2; // 30-min increments
+      const snappedSteps = Math.round(deltaY / stepPx);
+      const nextDur = Math.max(30, Math.min(12 * 60, resizingState.baseDurationMin + snappedSteps * 30));
+      setResizingState((prev) => (prev ? { ...prev, previewDurationMin: nextDur } : null));
+    };
+    const onUp = () => {
+      const finalState = resizingState;
+      setResizingState(null);
+      if (finalState.previewDurationMin !== finalState.baseDurationMin) {
+        const bk = rawBookings.find((b) => b.id === finalState.bookingId);
+        if (bk) {
+          applyDurationResize(bk, finalState.previewDurationMin);
+        }
+      }
+      window.setTimeout(() => {
+        justResizedRef.current = false;
+      }, 120);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [resizingState, rawBookings, serviceCapacities, services, businessProfile.openingHours]);
+
   const conflictMap = useMemo(
-    () => detectBookingConflicts(rawBookings, staff, resources, cms.openingHours),
-    [rawBookings, staff, resources, cms.openingHours]
+    () =>
+      detectBookingConflicts(
+        rawBookings,
+        [],
+        resources,
+        businessProfile.openingHours,
+        serviceCapacities,
+        services
+      ),
+    [rawBookings, resources, businessProfile.openingHours, serviceCapacities, services]
   );
 
   const selectedBooking = useMemo(
@@ -161,29 +436,14 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
   const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
   const monthDates = useMemo(() => getMonthGridDates(selectedDate), [selectedDate]);
 
-  const activeOperators = useMemo(
-    () =>
-      staff.filter(
-        (m) =>
-          (m.role === 'Service Operator' || m.serviceCategories.length > 0) &&
-          m.status !== 'Suspended'
-      ),
-    [staff]
-  );
-
-  const activeResources = useMemo(
-    () => resources.filter((r) => r.status !== 'Inactive'),
-    [resources]
-  );
-
   const gridDates = useMemo(() => {
     if (view === 'day' || organizeBy !== 'appointments') return [selectedDate];
     return weekDates;
   }, [view, organizeBy, selectedDate, weekDates]);
 
   const hourBounds = useMemo(
-    () => getGridHourBounds(gridDates, cms.openingHours, filteredBookings),
-    [gridDates, cms.openingHours, filteredBookings]
+    () => getGridHourBounds(gridDates, businessProfile.openingHours, filteredBookings),
+    [gridDates, businessProfile.openingHours, filteredBookings]
   );
 
   const hoursList = useMemo(() => {
@@ -198,19 +458,18 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
   const activeFilterCount = countActiveFilters(filters);
 
   const visibleSummary = useMemo(() => {
-    const rangeSet = new Set(
+    const targetDates =
       view === 'day'
         ? [selectedDate]
         : view === 'week'
         ? weekDates
         : view === 'month'
         ? monthDates.filter((d) => isSameMonth(d, selectedDate))
-        : []
-    );
+        : [];
     const inView =
       view === 'schedule'
         ? filteredBookings.filter((b) => b.date >= startDate && b.date <= endDate)
-        : filteredBookings.filter((b) => rangeSet.has(b.date));
+        : filteredBookings.filter((b) => targetDates.some((d) => doesBookingTouchDate(b, d)));
     const totalMinutes = inView.reduce((sum, b) => sum + getBookingDurationMinutes(b), 0);
     return {
       count: inView.length,
@@ -236,7 +495,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     setPrefillSlot(
       slot ?? {
         date: selectedDate,
-        startTime: '14:00',
+        startTime: availabilityTime,
         source: 'PHONE',
       }
     );
@@ -267,66 +526,143 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
   const gridLine = isDark ? 'border-white/[0.08]' : 'border-[#ECE9E0]';
   const hourLabelColor = isDark ? 'text-[#899E8E]' : 'text-[#8B8F86]';
 
-  // Reusable Appointment Card (used in Day, Week, Staff, Resource views)
+  // Reusable Appointment Card (NO operator name, clear room/station + VIP + overnight badges)
   const renderTimedCard = (
     bk: BookingRecord,
-    pos: { topPx: number; heightPx: number; laneIndex: number; totalLanes: number },
+    pos: {
+      topPx: number;
+      heightPx: number;
+      laneIndex: number;
+      totalLanes: number;
+      isOvernightStart?: boolean;
+      isOvernightContinuation?: boolean;
+    },
+    columnKey: string,
     compact = false
   ) => {
     const palette = getCategoryPalette(bk.serviceId, services, isDark);
+    const svc = services.find((s) => s.id === bk.serviceId);
     const conflicts: BookingConflict[] = conflictMap.get(bk.id) ?? [];
     const guestCount = getBookingParticipantCount(bk);
     const serviceCount = getBookingDistinctServiceCount(bk);
     const displayCustomer = getBookingDisplayCustomer(bk);
     const widthPct = 100 / pos.totalLanes;
     const startPct = pos.laneIndex * widthPct;
-    const showStatusPill = pos.heightPx >= 66;
-    const showMeta = pos.heightPx >= 50;
+    const showStatusPill = pos.heightPx >= 64;
+    const showMeta = pos.heightPx >= 48;
+
+    const isPendingReq = isPaymentPendingRequest(bk);
+    const isTerminal =
+      bk.bookingStatus === 'Completed' ||
+      bk.bookingStatus === 'Cancelled' ||
+      bk.bookingStatus === 'No-show' ||
+      bk.bookingStatus === 'Expired';
+    const isResizingThis = resizingState?.bookingId === bk.id;
+    const activeDurationMin = isResizingThis
+      ? resizingState.previewDurationMin
+      : getBookingDurationMinutes(bk);
+    const liveWrappedEnd = isResizingThis
+      ? addMinutesWithDateWrap(bk.date, bk.startTime, activeDurationMin)
+      : null;
+    const maxHeightPx = Math.max(44, gridHeightPx - pos.topPx);
+    const displayHeightPx = isResizingThis
+      ? Math.min(maxHeightPx, Math.max(44, (activeDurationMin / 60) * HOUR_HEIGHT_PX))
+      : pos.heightPx;
+    const canResize = !isPendingReq && !isTerminal && !pos.isOvernightStart;
+    const isDraggable = !isPendingReq && !isTerminal && !isResizingThis;
+
+    const previewHrs = Math.floor(activeDurationMin / 60);
+    const previewMins = activeDurationMin % 60;
+    const previewDurText = previewMins > 0 ? `${previewHrs}h ${previewMins}m` : `${previewHrs}h`;
 
     return (
       <button
-        key={bk.id}
+        key={`${columnKey}-${bk.id}-${pos.isOvernightContinuation ? 'cont' : 'main'}`}
         type="button"
+        draggable={isDraggable}
+        onDragStart={(e) => {
+          if (!isDraggable || justResizedRef.current) {
+            e.preventDefault();
+            return;
+          }
+          setDragBookingId(bk.id);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', bk.id);
+        }}
+        onDragEnd={() => {
+          setDragBookingId(null);
+          setDragOverSlot(null);
+        }}
         onClick={(e) => {
           e.stopPropagation();
+          if (justResizedRef.current) return;
           setSelectedBookingId(bk.id);
         }}
         style={{
           top: `${pos.topPx}px`,
-          height: `${pos.heightPx}px`,
+          height: `${displayHeightPx}px`,
           width: `calc(${widthPct}% - 4px)`,
           insetInlineStart: `calc(${startPct}% + 2px)`,
         }}
         aria-label={`${bk.customerName}, ${bk.serviceName}, ${bk.startTime} to ${bk.endTime}, ${bk.bookingStatus}`}
-        className={`group absolute z-10 overflow-hidden rounded-xl border text-start transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#65A84F] hover:z-20 hover:shadow-md ${
-          palette.bgClass
+        className={`group absolute overflow-hidden rounded-xl border text-start transition-all ${
+          isResizingThis ? 'z-30 duration-0 ring-2 ring-[#D5AA55] shadow-lg' : 'z-10 duration-150 hover:z-20 hover:shadow-md'
         } ${
-          conflicts.length > 0 ? 'border-[#C6655A] ring-1 ring-[#C6655A]/45' : palette.borderClass
-        }`}
+          isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+        } focus:outline-none focus:ring-2 focus:ring-[#65A84F] ${
+          isPendingReq
+            ? 'border-dashed border-[#C99B3B] bg-[#FEF7E6]/95 opacity-90'
+            : palette.bgClass
+        } ${
+          conflicts.length > 0
+            ? 'border-[#C6655A] ring-1 ring-[#C6655A]/45'
+            : isPendingReq
+            ? 'border-[#C99B3B]'
+            : palette.borderClass
+        } ${pos.isOvernightContinuation ? 'border-t-2 border-t-dashed' : ''} ${
+          pos.isOvernightStart ? 'border-b-2 border-b-dashed' : ''
+        } ${dragBookingId === bk.id ? 'opacity-50' : ''}`}
       >
-        {/* Left/Start accent bar (RTL-safe) */}
-        <span className={`absolute inset-y-0 start-0 w-1 ${palette.accentClass}`} />
+        <span
+          className={`absolute inset-y-0 start-0 w-1 ${
+            isPendingReq ? 'bg-[#C99B3B]' : palette.accentClass
+          }`}
+        />
 
-        <div className={`ps-2.5 pe-2 py-1.5 h-full flex flex-col justify-between ${compact ? 'gap-0.5' : ''}`}>
+        <div className={`ps-2.5 pe-2 pt-1.5 ${canResize ? 'pb-3.5' : 'pb-1.5'} h-full flex flex-col justify-between ${compact ? 'gap-0.5' : ''}`}>
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-1">
               <p className={`text-[11px] font-semibold leading-tight truncate ${palette.titleClass}`}>
+                {pos.isOvernightContinuation && (
+                  <span className="me-1 opacity-75 font-mono text-[9px]">↳</span>
+                )}
                 {displayCustomer}
               </p>
-              {conflicts.length > 0 && (
-                <AlertTriangle
-                  className="h-3 w-3 shrink-0 text-[#C6655A]"
-                  aria-label={conflicts[0].message}
-                />
-              )}
+              <div className="flex items-center gap-0.5 shrink-0">
+                {svc?.isVip && (
+                  <Sparkles className="h-3 w-3 text-[#B68823]" aria-label="VIP" />
+                )}
+                {conflicts.length > 0 && (
+                  <AlertTriangle
+                    className="h-3 w-3 text-[#C6655A]"
+                    aria-label={conflicts[0].message}
+                  />
+                )}
+              </div>
             </div>
             {showMeta && (
               <p className={`text-[10px] leading-tight truncate mt-0.5 ${palette.metaClass}`}>
                 {t(`services.items.${bk.serviceId}.name`, bk.serviceName)}
               </p>
             )}
-            <p className={`font-mono text-[10px] tabular-nums ltr-isolate mt-0.5 ${palette.metaClass}`}>
-              {formatTimeRange24(bk.startTime, bk.endTime)}
+            <p className={`font-mono text-[10px] tabular-nums ltr-isolate mt-0.5 ${isResizingThis ? 'font-bold text-[#203D2A] bg-[#F7E39B]/85 inline-block rounded px-1' : palette.metaClass}`}>
+              {isResizingThis && liveWrappedEnd
+                ? `${bk.startTime}–${liveWrappedEnd.endTime}${liveWrappedEnd.crossesMidnight ? ' +1d' : ''} · ${previewDurText}`
+                : pos.isOvernightContinuation
+                ? `00:00–${bk.endTime} (cont.)`
+                : pos.isOvernightStart
+                ? `${bk.startTime}–24:00 → +1d`
+                : formatTimeRange24(bk.startTime, bk.endTime)}
             </p>
           </div>
 
@@ -356,6 +692,41 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Bottom Drag-to-Expand Duration Handle (30m steps) */}
+        {canResize && (
+          <span
+            role="slider"
+            aria-label="Drag bottom edge to expand or shorten booking hours"
+            aria-valuemin={30}
+            aria-valuemax={720}
+            aria-valuenow={activeDurationMin}
+            title="Drag to expand or shorten hours (+30m steps)"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              justResizedRef.current = true;
+              setResizingState({
+                bookingId: bk.id,
+                startY: e.clientY,
+                baseDurationMin: getBookingDurationMinutes(bk),
+                previewDurationMin: getBookingDurationMinutes(bk),
+              });
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-x-0 bottom-0 h-3 flex items-center justify-center cursor-ns-resize touch-none hover:bg-[#D5AA55]/25 transition-colors"
+          >
+            <span
+              className={`h-[3px] w-7 rounded-full transition-all ${
+                isResizingThis
+                  ? 'bg-[#D5AA55] w-10'
+                  : isDark
+                  ? 'bg-white/35 group-hover:bg-[#D5AA55]'
+                  : 'bg-[#203D2A]/25 group-hover:bg-[#D5AA55]'
+              }`}
+            />
+          </span>
+        )}
       </button>
     );
   };
@@ -387,162 +758,87 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     );
   };
 
-  // Render Day / Week Multi-Column Time Grid
-  const renderTimeGrid = (dates: string[], columnMode: 'dates' | 'staff' | 'resources') => {
-    const columns =
-      columnMode === 'dates'
-        ? dates.map((iso) => ({
-            key: iso,
-            title: getLocaleDayShort(iso, locale),
-            subtitle: String(Number(iso.slice(8))),
-            subMeta: '',
-            isActive: iso === todayIso,
-            isSelected: iso === selectedDate,
-            isoDate: iso,
-            staffId: undefined as string | undefined,
-            resourceId: undefined as string | undefined,
-            closed: resolveBusinessHoursForDate(iso, cms.openingHours).closed,
-            bookings: filteredBookings.filter((b) => b.date === iso),
-          }))
-        : columnMode === 'staff'
-        ? activeOperators.map((op) => ({
-            key: op.id,
-            title: op.name,
-            subtitle: op.shiftRange,
-            subMeta: op.availability,
-            isActive: op.availability === 'Available',
-            isSelected: false,
-            isoDate: selectedDate,
-            staffId: op.id,
-            resourceId: undefined as string | undefined,
-            closed: op.availability === 'Off Shift',
-            bookings: filteredBookings.filter(
-              (b) =>
-                b.date === selectedDate &&
-                (b.assignedStaffId === op.id ||
-                  (b.participants?.some((p) => p.assignedOperatorId === op.id) ?? false))
-            ),
-          }))
-        : activeResources.map((res) => {
-            const token = res.name.split(' ')[0].toLowerCase();
-            return {
-              key: res.id,
-              title: res.name,
-              subtitle: res.capacityLabel,
-              subMeta: res.category,
-              isActive: res.status === 'Active',
-              isSelected: false,
-              isoDate: selectedDate,
-              staffId: undefined as string | undefined,
-              resourceId: res.id,
-              closed: res.status === 'Configuration Pending',
-              bookings: filteredBookings.filter(
-                (b) =>
-                  b.date === selectedDate &&
-                  (b.resourceName.toLowerCase().includes(token) ||
-                    b.resourceName.toLowerCase().includes(res.id.toLowerCase()) ||
-                    (b.participants?.some((p) =>
-                      p.assignedResourceIds.some(
-                        (rid) =>
-                          rid.toLowerCase().includes(res.id.toLowerCase()) ||
-                          rid.toLowerCase().includes(token)
-                      )
-                    ) ?? false))
-              ),
-            };
-          });
+  // Continuous 24-Hour Day / Week Multi-Column Time Grid (supports overnight segments cleanly)
+  const renderTimeGrid = (dates: string[]) => {
+    const columns = dates.map((iso) => ({
+      key: iso,
+      title: getLocaleDayShort(iso, locale),
+      subtitle: String(Number(iso.slice(8))),
+      isActive: iso === todayIso,
+      isSelected: iso === selectedDate,
+      isoDate: iso,
+      segments: projectBookingsForDate(filteredBookings, iso),
+    }));
 
-    const minColWidth = columnMode === 'dates' && dates.length === 1 ? '100%' : `${Math.max(columns.length, 1) * 165 + 64}px`;
+    const minColWidth =
+      dates.length === 1 ? '100%' : `${Math.max(columns.length, 1) * 160 + 64}px`;
 
     return (
-      <div className="overflow-x-auto aura-scrollbar">
+      <div ref={timeGridScrollRef} className="overflow-auto max-h-[680px]">
         <div style={{ minWidth: minColWidth }}>
           {/* Column Headers */}
-          <div className={`grid border-b sticky top-0 z-20 ${subBarBorder} ${isDark ? 'bg-[#121a15]' : 'bg-[#FAF9F5]'}`}
-               style={{ gridTemplateColumns: `64px repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}>
+          <div
+            className={`grid border-b sticky top-0 z-20 ${subBarBorder} ${
+              isDark ? 'bg-[#121a15]' : 'bg-[#FAF9F5]'
+            }`}
+            style={{
+              gridTemplateColumns: `64px repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))`,
+            }}
+          >
             <div className={`px-2 py-3 text-[10px] font-mono text-center ${mutedText} ltr-isolate`}>
-              EAT
+              24H
             </div>
             {columns.map((col) => (
               <div
                 key={col.key}
                 className={`border-s ${gridLine} px-2 py-2.5 text-center ${
-                  columnMode === 'dates' && col.isActive
+                  col.isActive
                     ? isDark
                       ? 'bg-[#65A84F]/15'
                       : 'bg-[#203D2A] text-white'
-                    : columnMode === 'dates' && col.isSelected
+                    : col.isSelected
                     ? isDark
                       ? 'bg-white/[0.04]'
                       : 'bg-[#F5F1E7]'
                     : ''
                 }`}
               >
-                {columnMode === 'dates' ? (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(col.isoDate)}
-                    className="w-full cursor-pointer flex flex-col items-center gap-0.5"
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(col.isoDate)}
+                  className="w-full cursor-pointer flex flex-col items-center gap-0.5"
+                >
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-wider ${
+                      col.isActive && !isDark ? 'text-[#C9E5BF]' : mutedText
+                    }`}
                   >
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-wider ${
-                        col.isActive && !isDark ? 'text-[#C9E5BF]' : mutedText
-                      }`}
-                    >
-                      {col.title}
-                    </span>
-                    <span
-                      className={`text-sm font-semibold font-mono tabular-nums ltr-isolate ${
-                        col.isActive && !isDark
-                          ? 'text-white'
-                          : col.isActive && isDark
-                          ? 'text-[#7DC266]'
-                          : isDark
-                          ? 'text-[#EFF4F0]'
-                          : 'text-[#203D2A]'
-                      }`}
-                    >
-                      {col.subtitle}
-                    </span>
-                    {col.closed && (
-                      <span className="text-[9px] text-[#C6655A] font-medium">
-                        {t('calWorkspace.closedLabel', 'Closed')}
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <div className="space-y-0.5">
-                    <p className={`text-xs font-semibold truncate ${isDark ? 'text-[#EFF4F0]' : 'text-[#203D2A]'}`}>
-                      {col.title}
-                    </p>
-                    <p className={`text-[10px] font-mono ltr-isolate truncate ${mutedText}`}>
-                      {col.subtitle}
-                    </p>
-                    {col.subMeta && (
-                      <span
-                        className={`inline-block rounded-md px-1.5 py-0.5 text-[9px] font-medium ${
-                          col.subMeta === 'Available'
-                            ? 'bg-[#65A84F]/15 text-[#315B36]'
-                            : col.subMeta === 'In Session'
-                            ? 'bg-[#D5AA55]/20 text-[#74551B]'
-                            : isDark
-                            ? 'bg-white/10 text-[#9BB0A0]'
-                            : 'bg-[#E8E5DA] text-[#5C615B]'
-                        }`}
-                      >
-                        {col.subMeta}
-                      </span>
-                    )}
-                  </div>
-                )}
+                    {col.title}
+                  </span>
+                  <span
+                    className={`text-sm font-semibold font-mono tabular-nums ltr-isolate ${
+                      col.isActive && !isDark
+                        ? 'text-white'
+                        : col.isActive && isDark
+                        ? 'text-[#7DC266]'
+                        : isDark
+                        ? 'text-[#EFF4F0]'
+                        : 'text-[#203D2A]'
+                    }`}
+                  >
+                    {col.subtitle}
+                  </span>
+                </button>
               </div>
             ))}
           </div>
 
-          {/* Time Grid Body */}
+          {/* Time Grid Body (00:00–23:59) */}
           <div
             className="grid relative"
-            style={{ gridTemplateColumns: `64px repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `64px repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))`,
+            }}
           >
             {/* Hour Axis */}
             <div className="relative select-none" style={{ height: `${gridHeightPx}px` }}>
@@ -557,63 +853,78 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
               ))}
             </div>
 
-            {/* Day / Lane Columns */}
+            {/* Day Columns */}
             {columns.map((col, colIdx) => {
-              const positioned = computeOverlapLayout(
-                col.bookings,
+              const positioned = computeOverlapLayoutForSegments(
+                col.segments,
                 hourBounds.startHour,
                 HOUR_HEIGHT_PX,
-                46
+                44
               );
-              const showNow = col.isoDate === todayIso && (columnMode !== 'dates' || col.isActive);
+              const showNow = col.isoDate === todayIso && col.isActive;
 
               return (
                 <div
                   key={col.key}
                   style={{ height: `${gridHeightPx}px` }}
                   className={`relative border-s ${gridLine} ${
-                    col.closed
-                      ? isDark
-                        ? 'bg-white/[0.015]'
-                        : 'bg-[#F3F0E8]/55'
-                      : col.isSelected && columnMode === 'dates'
+                    col.isSelected
                       ? isDark
                         ? 'bg-white/[0.02]'
                         : 'bg-[#FBF9F4]/60'
                       : ''
                   }`}
                 >
-                  {/* Clickable empty hour slots */}
-                  {hoursList.map((hour, idx) => (
-                    <button
-                      key={hour}
-                      type="button"
-                      onClick={() =>
-                        openQuickBooking({
-                          date: col.isoDate,
-                          startTime: `${pad2(hour)}:00`,
-                          staffId: col.staffId,
-                          resourceId: col.resourceId,
-                          source: 'PHONE',
-                        })
-                      }
-                      aria-label={`New booking ${col.isoDate} at ${pad2(hour)}:00`}
-                      style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
-                      className={`group absolute inset-x-0 border-b ${gridLine} transition-colors cursor-pointer ${
-                        isDark ? 'hover:bg-[#65A84F]/[0.06]' : 'hover:bg-[#65A84F]/[0.05]'
-                      }`}
-                    >
-                      <span className="opacity-0 group-hover:opacity-100 absolute top-1 end-1.5 inline-flex items-center gap-0.5 rounded bg-[#315B36]/85 px-1.5 py-0.5 text-[9px] font-mono text-white transition-opacity ltr-isolate">
-                        + {pad2(hour)}:00
-                      </span>
-                    </button>
-                  ))}
+                  {/* Clickable & droppable empty hour slots */}
+                  {hoursList.map((hour, idx) => {
+                    const slotKey = `${col.isoDate}-${hour}`;
+                    const isOver = dragOverSlot === slotKey;
+                    return (
+                      <button
+                        key={hour}
+                        type="button"
+                        onDragOver={(e) => {
+                          if (!dragBookingId) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverSlot !== slotKey) setDragOverSlot(slotKey);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSlot === slotKey) setDragOverSlot(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleSlotDrop(col.isoDate, hour);
+                        }}
+                        onClick={() =>
+                          openQuickBooking({
+                            date: col.isoDate,
+                            startTime: `${pad2(hour)}:00`,
+                            source: 'PHONE',
+                          })
+                        }
+                        aria-label={`New booking ${col.isoDate} at ${pad2(hour)}:00`}
+                        style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
+                        className={`group absolute inset-x-0 border-b ${gridLine} transition-colors cursor-pointer ${
+                          isOver
+                            ? 'bg-[#65A84F]/22 ring-2 ring-inset ring-[#315B36]/60'
+                            : isDark
+                            ? 'hover:bg-[#65A84F]/[0.06]'
+                            : 'hover:bg-[#65A84F]/[0.05]'
+                        }`}
+                      >
+                        <span className="opacity-0 group-hover:opacity-100 absolute top-1 end-1.5 inline-flex items-center gap-0.5 rounded bg-[#315B36]/85 px-1.5 py-0.5 text-[9px] font-mono text-white transition-opacity ltr-isolate">
+                          {isOver ? `Drop ${pad2(hour)}:00` : `+ ${pad2(hour)}:00`}
+                        </span>
+                      </button>
+                    );
+                  })}
 
-                  {/* Current-time indicator */}
                   {showNow && renderNowLine(colIdx === 0 || dates.length === 1)}
 
-                  {/* Appointments */}
-                  {positioned.map((pos) => renderTimedCard(pos.booking, pos, columns.length > 4))}
+                  {positioned.map((pos) =>
+                    renderTimedCard(pos.booking, pos, col.key, columns.length > 4)
+                  )}
                 </div>
               );
             })}
@@ -623,13 +934,17 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     );
   };
 
-  // Render Month View (42 cells, Monday-first)
+  // Render Month View (42 cells, Monday-first, overnight-aware)
   const renderMonthView = () => {
     const weekdayLabels = weekDates.map((d) => getLocaleDayShort(d, locale));
     return (
-      <div className="overflow-x-auto aura-scrollbar">
+      <div className="overflow-x-auto">
         <div className="min-w-[680px]">
-          <div className={`grid grid-cols-7 border-b ${subBarBorder} ${isDark ? 'bg-[#121a15]' : 'bg-[#FAF9F5]'}`}>
+          <div
+            className={`grid grid-cols-7 border-b ${subBarBorder} ${
+              isDark ? 'bg-[#121a15]' : 'bg-[#FAF9F5]'
+            }`}
+          >
             {weekdayLabels.map((lbl) => (
               <div
                 key={lbl}
@@ -641,13 +956,11 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
           </div>
           <div className="grid grid-cols-7">
             {monthDates.map((iso) => {
-              const dayItems = filteredBookings
-                .filter((b) => b.date === iso)
-                .sort((a, b) => a.startTime.localeCompare(b.startTime));
+              const daySegments = projectBookingsForDate(filteredBookings, iso);
               const inMonth = isSameMonth(iso, selectedDate);
               const isToday = iso === todayIso;
-              const visible = dayItems.slice(0, 3);
-              const overflow = dayItems.length - visible.length;
+              const visible = daySegments.slice(0, 3);
+              const overflow = daySegments.length - visible.length;
 
               return (
                 <div
@@ -678,24 +991,25 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                     >
                       {Number(iso.slice(8))}
                     </span>
-                    {dayItems.length > 0 && (
+                    {daySegments.length > 0 && (
                       <span
                         className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
                           isDark ? 'bg-white/10 text-[#C4D3C7]' : 'bg-[#E8E5DA]/80 text-[#315B36]'
                         }`}
                       >
-                        {dayItems.length}
+                        {daySegments.length}
                       </span>
                     )}
                   </div>
 
                   <div className="space-y-1 flex-1">
-                    {visible.map((bk) => {
+                    {visible.map((seg) => {
+                      const bk = seg.booking;
                       const pal = getCategoryPalette(bk.serviceId, services, isDark);
                       const guests = getBookingParticipantCount(bk);
                       return (
                         <button
-                          key={bk.id}
+                          key={`${iso}-${bk.id}-${seg.isOvernightContinuation ? 'c' : 's'}`}
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -703,8 +1017,14 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                           }}
                           className={`w-full rounded-md border px-1.5 py-0.5 text-start text-[10px] leading-tight truncate cursor-pointer flex items-center gap-1 ${pal.bgClass} ${pal.borderClass} ${pal.titleClass}`}
                         >
-                          <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${getStatusIndicatorDot(bk.bookingStatus)}`} />
-                          <span className="font-mono shrink-0 ltr-isolate">{bk.startTime}</span>
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full shrink-0 ${getStatusIndicatorDot(
+                              bk.bookingStatus
+                            )}`}
+                          />
+                          <span className="font-mono shrink-0 ltr-isolate">
+                            {seg.isOvernightContinuation ? '↳' : bk.startTime}
+                          </span>
                           <span className="truncate font-medium">
                             {getBookingDisplayCustomer(bk)}
                           </span>
@@ -721,7 +1041,9 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                           setView('day');
                         }}
                         className={`w-full rounded-md px-1.5 py-0.5 text-start text-[10px] font-semibold cursor-pointer ${
-                          isDark ? 'text-[#7DC266] hover:bg-white/6' : 'text-[#315B36] hover:bg-[#65A84F]/10'
+                          isDark
+                            ? 'text-[#7DC266] hover:bg-white/6'
+                            : 'text-[#315B36] hover:bg-[#65A84F]/10'
                         }`}
                       >
                         +{overflow} {t('calWorkspace.moreItems', 'more')}
@@ -737,7 +1059,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
     );
   };
 
-  // Render Schedule / List View (default on mobile!)
+  // Render Schedule / List View (default on mobile)
   const renderScheduleView = () => {
     const grouped = new Map<string, BookingRecord[]>();
     const list = filteredBookings
@@ -766,7 +1088,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
           </p>
           <button
             type="button"
-            onClick={() => openQuickBooking({ date: selectedDate, startTime: '14:00' })}
+            onClick={() => openQuickBooking({ date: selectedDate, startTime: availabilityTime })}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#315B36] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -793,16 +1115,14 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                 >
                   {Number(iso.slice(8))}
                 </span>
-                <div>
-                  <p className={`text-sm font-semibold ${isDark ? 'text-[#EFF4F0]' : 'text-[#203D2A]'}`}>
-                    {getLocaleDayShort(iso, locale)} · {getLocaleDayMonth(iso, locale)}
-                    {iso === todayIso && (
-                      <span className="ms-2 rounded-md bg-[#65A84F]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#65A84F]">
-                        {t('calWorkspace.today', 'Today')}
-                      </span>
-                    )}
-                  </p>
-                </div>
+                <p className={`text-sm font-semibold ${isDark ? 'text-[#EFF4F0]' : 'text-[#203D2A]'}`}>
+                  {getLocaleDayShort(iso, locale)} · {getLocaleDayMonth(iso, locale)}
+                  {iso === todayIso && (
+                    <span className="ms-2 rounded-md bg-[#65A84F]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#65A84F]">
+                      {t('calWorkspace.today', 'Today')}
+                    </span>
+                  )}
+                </p>
               </div>
               <span className={`font-mono text-[11px] ${mutedText}`}>
                 {items.length} {t('calWorkspace.appointmentsUnit', 'bookings')}
@@ -812,8 +1132,10 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
             <div className="space-y-2">
               {items.map((bk) => {
                 const pal = getCategoryPalette(bk.serviceId, services, isDark);
+                const svc = services.find((s) => s.id === bk.serviceId);
                 const conflicts = conflictMap.get(bk.id) ?? [];
                 const guestCount = getBookingParticipantCount(bk);
+                const unitLabel = bk.capacityUnitLabel || bk.resourceName;
                 return (
                   <button
                     key={bk.id}
@@ -826,12 +1148,19 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                     <span className={`absolute inset-y-0 start-0 w-1 ${pal.accentClass}`} />
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`font-mono text-xs font-bold tabular-nums ltr-isolate ${pal.titleClass}`}>
-                          {formatTimeRange24(bk.startTime, bk.endTime)}
+                        <span
+                          className={`font-mono text-xs font-bold tabular-nums ltr-isolate ${pal.titleClass}`}
+                        >
+                          {formatBookingIntervalLabel(bk.date, bk.startTime, bk.endTime, bk.endDate)}
                         </span>
                         <span className={`text-sm font-semibold ${pal.titleClass}`}>
                           {getBookingDisplayCustomer(bk)}
                         </span>
+                        {svc?.isVip && (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-[#FEF3D9] border border-[#C99B3B]/50 px-1.5 py-0.5 text-[9px] font-semibold text-[#7A530B]">
+                            <Sparkles className="h-2.5 w-2.5" /> VIP
+                          </span>
+                        )}
                         {guestCount > 1 && (
                           <span className="inline-flex items-center gap-0.5 rounded-md bg-[#203D2A]/12 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#203D2A]">
                             <Users className="h-3 w-3" /> {guestCount}
@@ -842,13 +1171,14 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                         )}
                       </div>
                       <p className={`text-xs ${pal.metaClass}`}>
-                        {t(`services.items.${bk.serviceId}.name`, bk.serviceName)} · {bk.assignedStaffName} · {bk.resourceName}
+                        {t(`services.items.${bk.serviceId}.name`, bk.serviceName)}
+                        {unitLabel ? ` · ${unitLabel}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <BookingStatusBadge status={bk.bookingStatus} />
                       <span className={`font-mono text-[10px] ltr-isolate ${pal.metaClass}`}>
-                        {bk.source}
+                        {bk.source === 'WALK_IN' ? 'Walk-in' : bk.source === 'PHONE' ? 'Phone' : bk.source}
                       </span>
                     </div>
                   </button>
@@ -863,49 +1193,24 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
 
   return (
     <div className="space-y-4 text-start">
-      {/* Main Calendar Container */}
       <div className={workspaceShell}>
-        {/* Top Header */}
+        {/* Clean Reception Calendar Header (no Demo Preview clutter, no Staff/Admin tabs) */}
         <div className={`p-4 sm:p-6 border-b ${subBarBorder} space-y-4`}>
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className={`font-serif text-3xl sm:text-4xl leading-none ${isDark ? 'text-white' : 'text-[#203D2A]'}`}>
-                  {t('navigation.calendar', 'Calendar')}
-                </h1>
-
-                {/* Connection / Data Source Pill */}
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-                    connectionState === 'connected'
-                      ? 'border-[#65A84F]/40 bg-[#65A84F]/15 text-[#315B36]'
-                      : connectionState === 'error'
-                      ? 'border-[#C6655A]/50 bg-[#C6655A]/15 text-[#8C2F26]'
-                      : connectionState === 'loading'
-                      ? 'border-[#D5AA55]/45 bg-[#D5AA55]/15 text-[#74551B]'
-                      : isDark
-                      ? 'border-[#D5AA55]/40 bg-[#D5AA55]/12 text-[#F3D89A]'
-                      : 'border-[#D5AA55]/45 bg-[#F8F0DD] text-[#6F5019]'
+                <h1
+                  className={`font-serif text-3xl sm:text-4xl leading-none ${
+                    isDark ? 'text-white' : 'text-[#203D2A]'
                   }`}
                 >
-                  {connectionState === 'connected' ? (
-                    <CheckCircle2 className="h-3 w-3" />
-                  ) : connectionState === 'error' ? (
-                    <AlertCircle className="h-3 w-3" />
-                  ) : (
-                    <Clock className="h-3 w-3" />
-                  )}
-                  {connectionState === 'connected'
-                    ? t('calWorkspace.statusLive', 'Live Firebase')
-                    : connectionState === 'loading'
-                    ? t('calWorkspace.statusLoading', 'Syncing...')
-                    : connectionState === 'error'
-                    ? t('calWorkspace.statusError', 'Sync Error')
-                    : t('calWorkspace.statusPreview', 'Demo Preview')}
-                  {lastUpdatedAt && (
-                    <span className="font-mono ltr-isolate opacity-80">· {lastUpdatedAt}</span>
-                  )}
-                </span>
+                  {t('navigation.calendar', 'Calendar')}
+                </h1>
+                {connectionState === 'error' && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#C6655A]/50 bg-[#C6655A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#8C2F26]">
+                    <AlertCircle className="h-3 w-3" /> Sync error
+                  </span>
+                )}
               </div>
 
               <p className={`text-xs ${mutedText}`}>
@@ -913,17 +1218,16 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                 <span className="font-mono tabular-nums ltr-isolate">
                   {visibleSummary.hours}h {visibleSummary.minutes}m
                 </span>{' '}
-                · Africa/Addis_Ababa (24H)
+                · 24/7 · Africa/Addis_Ababa
                 {visibleSummary.conflicts > 0 && (
                   <span className="ms-2 inline-flex items-center gap-1 text-[#C6655A] font-semibold">
                     <AlertTriangle className="h-3 w-3" />
-                    {visibleSummary.conflicts} {t('calWorkspace.alertsCount', 'alert(s)')}
+                    {visibleSummary.conflicts} {t('calWorkspace.alertsCount', 'capacity alert(s)')}
                   </span>
                 )}
               </p>
             </div>
 
-            {/* Right Header Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -955,7 +1259,13 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => openQuickBooking({ date: selectedDate, startTime: '14:00', source: 'WALK_IN' })}
+                onClick={() =>
+                  openQuickBooking({
+                    date: selectedDate,
+                    startTime: availabilityTime,
+                    source: 'WALK_IN',
+                  })
+                }
                 className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   isDark
                     ? 'border-white/14 bg-white/6 text-[#EFF4F0] hover:bg-white/12'
@@ -963,12 +1273,18 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                 }`}
               >
                 <UserPlus className="h-3.5 w-3.5 text-[#A8794F]" />
-                {t('navigation.walkIns', 'Walk-ins')}
+                {t('navigation.walkIns', 'Walk-in')}
               </button>
 
               <button
                 type="button"
-                onClick={() => openQuickBooking({ date: selectedDate, startTime: '14:00', source: 'PHONE' })}
+                onClick={() =>
+                  openQuickBooking({
+                    date: selectedDate,
+                    startTime: availabilityTime,
+                    source: 'PHONE',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#203D2A] hover:bg-[#315B36] px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer shadow-sm"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -977,14 +1293,17 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
             </div>
           </div>
 
-          {/* Organization Tabs + Search & Filter */}
+          {/* Tabs: Appointments | Available Rooms & Stations */}
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-1">
-            <div className="flex items-center gap-1 overflow-x-auto aura-scrollbar pb-0.5">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
               {(
                 [
                   { id: 'appointments', label: t('calWorkspace.orgAppointments', 'Appointments') },
-                  { id: 'staff', label: t('calWorkspace.orgStaff', 'Staff') },
-                  { id: 'resources', label: t('calWorkspace.orgResources', 'Rooms & Resources') },
+                  {
+                    id: 'availability',
+                    label: t('navigation.availableRooms', 'Available Rooms & Stations'),
+                    icon: DoorOpen,
+                  },
                 ] as const
               ).map((tab) => {
                 const active = organizeBy === tab.id;
@@ -993,7 +1312,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                     key={tab.id}
                     type="button"
                     onClick={() => setOrganizeBy(tab.id)}
-                    className={`relative whitespace-nowrap px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer rounded-t-lg ${
+                    className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer rounded-t-lg ${
                       active
                         ? isDark
                           ? 'text-white'
@@ -1001,6 +1320,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
                         : `${mutedText} hover:text-[#315B36]`
                     }`}
                   >
+                    {'icon' in tab && tab.icon && <tab.icon className="h-3.5 w-3.5" />}
                     {tab.label}
                     {active && (
                       <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#65A84F]" />
@@ -1010,235 +1330,250 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
               })}
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 sm:w-56">
-                <Search className="h-3.5 w-3.5 text-[#777B73] absolute start-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={filters.search}
-                  onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-                  placeholder={t('calWorkspace.searchPlaceholder', 'Search guest, ref, service...')}
-                  className={`w-full rounded-xl border ps-9 pe-7 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#65A84F]/25 ${
-                    isDark
-                      ? 'border-white/14 bg-[#19261d] text-[#EFF4F0] placeholder:text-[#7E9283]'
-                      : 'border-[#E8E5DA] bg-white text-[#292E29] placeholder:text-[#8E928A]'
-                  }`}
-                />
-                {filters.search && (
-                  <button
-                    type="button"
-                    onClick={() => setFilters((f) => ({ ...f, search: '' }))}
-                    aria-label={t('common.clear', 'Clear')}
-                    className="absolute end-2 top-1/2 -translate-y-1/2 text-[#777B73] cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setFilterPanelOpen((o) => !o)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                  filterPanelOpen || activeFilterCount > 0
-                    ? 'border-[#315B36] bg-[#315B36] text-white'
-                    : isDark
-                    ? 'border-white/14 bg-white/6 text-[#EFF4F0] hover:bg-white/12'
-                    : 'border-[#E8E5DA] bg-white text-[#292E29] hover:bg-[#F5F1E7]'
-                }`}
-              >
-                <Filter className="h-3.5 w-3.5" />
-                <span>{t('calWorkspace.filterBtn', 'Filter')}</span>
-                {activeFilterCount > 0 && (
-                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-white/25 px-1 font-mono text-[10px]">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Date Navigation + View Mode Switcher + Category Quick Pills */}
-          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => navigateStep(-1)}
-                  aria-label={t('common.previous', 'Previous')}
-                  className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
-                    isDark
-                      ? 'border-white/12 hover:bg-white/10'
-                      : 'border-[#E8E5DA] bg-white hover:bg-[#F5F1E7]'
-                  }`}
-                >
-                  {isRtl ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateStep(1)}
-                  aria-label={t('common.next', 'Next')}
-                  className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
-                    isDark
-                      ? 'border-white/12 hover:bg-white/10'
-                      : 'border-[#E8E5DA] bg-white hover:bg-[#F5F1E7]'
-                  }`}
-                >
-                  {isRtl ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-              </div>
-
-              <h2 className={`text-base sm:text-lg font-semibold min-w-[140px] ${isDark ? 'text-white' : 'text-[#203D2A]'}`}>
-                {rangeHeading}
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => setSelectedDate(todayIso)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                  selectedDate === todayIso
-                    ? isDark
-                      ? 'border-[#65A84F]/50 bg-[#65A84F]/20 text-[#9BE084]'
-                      : 'border-[#65A84F]/45 bg-[#65A84F]/12 text-[#203D2A]'
-                    : isDark
-                    ? 'border-white/12 text-[#C4D3C7] hover:bg-white/8'
-                    : 'border-[#E8E5DA] bg-white text-[#5C615B] hover:bg-[#F5F1E7]'
-                }`}
-              >
-                {t('calWorkspace.today', 'Today')}
-              </button>
-
-              <input
-                type="date"
-                dir="ltr"
-                value={selectedDate}
-                onChange={(e) => {
-                  if (e.target.value) setSelectedDate(e.target.value);
-                }}
-                aria-label={t('calWorkspace.jumpToDate', 'Jump to date')}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
-                  isDark
-                    ? 'border-white/12 bg-[#19261d] text-[#E4EDE6]'
-                    : 'border-[#E8E5DA] bg-white text-[#292E29]'
-                }`}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Reference 1 inspired category quick pills */}
-              <div className="hidden 2xl:flex items-center gap-1">
-                {QUICK_CATEGORIES.map((cat) => {
-                  const active = filters.category === cat.key;
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => setFilters((f) => ({ ...f, category: cat.key }))}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                        active
-                          ? isDark
-                            ? 'bg-[#EFF4F0] text-[#111a14]'
-                            : 'bg-[#203D2A] text-white'
-                          : isDark
-                          ? 'text-[#A2B6A6] hover:bg-white/8'
-                          : 'text-[#62665E] hover:bg-[#F5F1E7]'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* View Mode Switcher */}
-              <div
-                className={`inline-flex rounded-xl border p-0.5 ${
-                  isDark ? 'border-white/12 bg-[#162119]' : 'border-[#E8E5DA] bg-[#F5F1E7]/75'
-                }`}
-              >
-                {(
-                  [
-                    { id: 'day', label: t('calWorkspace.viewDay', 'Day') },
-                    { id: 'week', label: t('calWorkspace.viewWeek', 'Week') },
-                    { id: 'month', label: t('calWorkspace.viewMonth', 'Month') },
-                    { id: 'schedule', label: t('calWorkspace.viewSchedule', 'Schedule'), icon: true },
-                  ] as const
-                ).map((mode) => {
-                  const active = view === mode.id && organizeBy === 'appointments';
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => {
-                        setOrganizeBy('appointments');
-                        setView(mode.id);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? isDark
-                            ? 'bg-[#2a3f30] text-white shadow-sm'
-                            : 'bg-white text-[#203D2A] shadow-sm'
-                          : `${mutedText} hover:text-[#315B36]`
-                      }`}
-                    >
-                      {'icon' in mode && mode.icon && <List className="h-3 w-3" />}
-                      {mode.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile Horizontal 7-Day Strip */}
-          <div className="md:hidden grid grid-cols-7 gap-1 pt-1">
-            {weekDates.map((iso) => {
-              const active = iso === selectedDate;
-              const isToday = iso === todayIso;
-              const count = filteredBookings.filter((b) => b.date === iso).length;
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  onClick={() => setSelectedDate(iso)}
-                  className={`rounded-xl py-2 flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#203D2A] text-white'
-                      : isToday
-                      ? isDark
-                        ? 'bg-[#65A84F]/20 text-[#9BE084]'
-                        : 'bg-[#65A84F]/15 text-[#203D2A]'
-                      : isDark
-                      ? 'bg-white/5 text-[#C4D3C7]'
-                      : 'bg-[#F5F1E7]/70 text-[#292E29]'
-                  }`}
-                >
-                  <span className="text-[9px] uppercase font-medium opacity-80">
-                    {getLocaleDayShort(iso, locale).slice(0, 2)}
-                  </span>
-                  <span className="font-mono text-xs font-bold tabular-nums ltr-isolate">
-                    {Number(iso.slice(8))}
-                  </span>
-                  <span
-                    className={`h-1 w-1 rounded-full ${
-                      count > 0 ? (active ? 'bg-[#D5AA55]' : 'bg-[#65A84F]') : 'bg-transparent'
+            {organizeBy === 'appointments' && (
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 sm:w-56">
+                  <Search className="h-3.5 w-3.5 text-[#777B73] absolute start-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={filters.search}
+                    onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+                    placeholder={t('calWorkspace.searchPlaceholder', 'Search guest, phone, ref...')}
+                    className={`w-full rounded-xl border ps-9 pe-7 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#65A84F]/25 ${
+                      isDark
+                        ? 'border-white/14 bg-[#19261d] text-[#EFF4F0] placeholder:text-[#7E9283]'
+                        : 'border-[#E8E5DA] bg-white text-[#292E29] placeholder:text-[#8E928A]'
                     }`}
                   />
+                  {filters.search && (
+                    <button
+                      type="button"
+                      onClick={() => setFilters((f) => ({ ...f, search: '' }))}
+                      aria-label={t('common.clear', 'Clear')}
+                      className="absolute end-2 top-1/2 -translate-y-1/2 text-[#777B73] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPendingRequests((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                    showPendingRequests
+                      ? 'border-[#C99B3B] bg-[#FEF3D9] text-[#7A530B]'
+                      : isDark
+                      ? 'border-white/14 bg-white/6 text-[#EFF4F0] hover:bg-white/12'
+                      : 'border-[#E8E5DA] bg-white text-[#5C615B] hover:bg-[#F5F1E7]'
+                  }`}
+                >
+                  <span>Show pending requests</span>
+                  <span className="font-mono text-[10px] tabular-nums">({pendingRequestCount})</span>
                 </button>
-              );
-            })}
+
+                <button
+                  type="button"
+                  onClick={() => setFilterPanelOpen((o) => !o)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                    filterPanelOpen || activeFilterCount > 0
+                      ? 'border-[#315B36] bg-[#315B36] text-white'
+                      : isDark
+                      ? 'border-white/14 bg-white/6 text-[#EFF4F0] hover:bg-white/12'
+                      : 'border-[#E8E5DA] bg-white text-[#292E29] hover:bg-[#F5F1E7]'
+                  }`}
+                >
+                  <Filter className="h-3.5 w-3.5" />
+                  <span>{t('calWorkspace.filterBtn', 'Filter')}</span>
+                  {activeFilterCount > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-white/25 px-1 font-mono text-[10px]">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
+
+          {/* Date Navigation + View Switcher (Appointments mode) */}
+          {organizeBy === 'appointments' && (
+            <>
+              <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => navigateStep(-1)}
+                      aria-label={t('common.previous', 'Previous')}
+                      className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'border-white/12 hover:bg-white/10'
+                          : 'border-[#E8E5DA] bg-white hover:bg-[#F5F1E7]'
+                      }`}
+                    >
+                      {isRtl ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateStep(1)}
+                      aria-label={t('common.next', 'Next')}
+                      className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'border-white/12 hover:bg-white/10'
+                          : 'border-[#E8E5DA] bg-white hover:bg-[#F5F1E7]'
+                      }`}
+                    >
+                      {isRtl ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    </button>
+                  </div>
+
+                  <h2 className={`text-base sm:text-lg font-semibold min-w-[140px] ${isDark ? 'text-white' : 'text-[#203D2A]'}`}>
+                    {rangeHeading}
+                  </h2>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(todayIso)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                      selectedDate === todayIso
+                        ? isDark
+                          ? 'border-[#65A84F]/50 bg-[#65A84F]/20 text-[#9BE084]'
+                          : 'border-[#65A84F]/45 bg-[#65A84F]/12 text-[#203D2A]'
+                        : isDark
+                        ? 'border-white/12 text-[#C4D3C7] hover:bg-white/8'
+                        : 'border-[#E8E5DA] bg-white text-[#5C615B] hover:bg-[#F5F1E7]'
+                    }`}
+                  >
+                    {t('calWorkspace.today', 'Today')}
+                  </button>
+
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={selectedDate}
+                    onChange={(e) => {
+                      if (e.target.value) setSelectedDate(e.target.value);
+                    }}
+                    aria-label={t('calWorkspace.jumpToDate', 'Jump to date')}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                      isDark
+                        ? 'border-white/12 bg-[#19261d] text-[#E4EDE6]'
+                        : 'border-[#E8E5DA] bg-white text-[#292E29]'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="hidden 2xl:flex items-center gap-1">
+                    {QUICK_CATEGORIES.map((cat) => {
+                      const active = filters.category === cat.key;
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          onClick={() => setFilters((f) => ({ ...f, category: cat.key }))}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                            active
+                              ? isDark
+                                ? 'bg-[#EFF4F0] text-[#111a14]'
+                                : 'bg-[#203D2A] text-white'
+                              : isDark
+                              ? 'text-[#A2B6A6] hover:bg-white/8'
+                              : 'text-[#62665E] hover:bg-[#F5F1E7]'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    className={`inline-flex rounded-xl border p-0.5 ${
+                      isDark ? 'border-white/12 bg-[#162119]' : 'border-[#E8E5DA] bg-[#F5F1E7]/75'
+                    }`}
+                  >
+                    {(
+                      [
+                        { id: 'day', label: t('calWorkspace.viewDay', 'Day') },
+                        { id: 'week', label: t('calWorkspace.viewWeek', 'Week') },
+                        { id: 'month', label: t('calWorkspace.viewMonth', 'Month') },
+                        { id: 'schedule', label: t('calWorkspace.viewSchedule', 'Schedule'), icon: true },
+                      ] as const
+                    ).map((mode) => {
+                      const active = view === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setView(mode.id)}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                            active
+                              ? isDark
+                                ? 'bg-[#2a3f30] text-white shadow-sm'
+                                : 'bg-white text-[#203D2A] shadow-sm'
+                              : `${mutedText} hover:text-[#315B36]`
+                          }`}
+                        >
+                          {'icon' in mode && mode.icon && <List className="h-3 w-3" />}
+                          {mode.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile Horizontal 7-Day Strip */}
+              <div className="md:hidden grid grid-cols-7 gap-1 pt-1">
+                {weekDates.map((iso) => {
+                  const active = iso === selectedDate;
+                  const isToday = iso === todayIso;
+                  const count = filteredBookings.filter((b) => doesBookingTouchDate(b, iso)).length;
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      onClick={() => setSelectedDate(iso)}
+                      className={`rounded-xl py-2 flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#203D2A] text-white'
+                          : isToday
+                          ? isDark
+                            ? 'bg-[#65A84F]/20 text-[#9BE084]'
+                            : 'bg-[#65A84F]/15 text-[#203D2A]'
+                          : isDark
+                          ? 'bg-white/5 text-[#C4D3C7]'
+                          : 'bg-[#F5F1E7]/70 text-[#292E29]'
+                      }`}
+                    >
+                      <span className="text-[9px] uppercase font-medium opacity-80">
+                        {getLocaleDayShort(iso, locale).slice(0, 2)}
+                      </span>
+                      <span className="font-mono text-xs font-bold tabular-nums ltr-isolate">
+                        {Number(iso.slice(8))}
+                      </span>
+                      <span
+                        className={`h-1 w-1 rounded-full ${
+                          count > 0 ? (active ? 'bg-[#D5AA55]' : 'bg-[#65A84F]') : 'bg-transparent'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Collapsible Filter Panel */}
-        {filterPanelOpen && (
+        {organizeBy === 'appointments' && filterPanelOpen && (
           <div className={`px-4 sm:px-6 py-3 border-b ${subBarBorder}`}>
             <CalendarFilterPanel
               open={filterPanelOpen}
               onClose={() => setFilterPanelOpen(false)}
               filters={filters}
               onChange={setFilters}
-              staff={staff}
               services={services}
               resources={resources}
               isDark={isDark}
@@ -1247,7 +1582,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
           </div>
         )}
 
-        {/* Honest Error Banner (NEVER falls back silently to sample data on real error!) */}
+        {/* Honest Error Banner */}
         {error && (
           <div className="mx-4 sm:mx-6 mt-4 rounded-2xl border border-[#C6655A]/50 bg-[#F5E8E8] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-start gap-2.5 text-xs text-[#7D2A2A]">
@@ -1270,23 +1605,29 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
           </div>
         )}
 
-        {/* Calendar Content Area */}
+        {/* Main Content */}
         <div className="relative min-h-[420px]">
-          {loading && rawBookings.length === 0 ? (
+          {organizeBy === 'availability' ? (
+            <div className="p-4 sm:p-6">
+              <AvailableCapacityPanel
+                date={selectedDate}
+                time={availabilityTime}
+                onDateChange={setSelectedDate}
+                onTimeChange={setAvailabilityTime}
+                onSelectBooking={(bk) => setSelectedBookingId(bk.id)}
+              />
+            </div>
+          ) : loading && rawBookings.length === 0 ? (
             <div className="py-20 text-center space-y-2">
               <RefreshCw className={`h-6 w-6 animate-spin mx-auto ${mutedText}`} />
               <p className={`text-xs ${mutedText}`}>
                 {t('calWorkspace.loadingText', 'Loading schedule (Africa/Addis_Ababa)...')}
               </p>
             </div>
-          ) : organizeBy === 'staff' ? (
-            renderTimeGrid([selectedDate], 'staff')
-          ) : organizeBy === 'resources' ? (
-            renderTimeGrid([selectedDate], 'resources')
           ) : view === 'day' ? (
-            renderTimeGrid([selectedDate], 'dates')
+            renderTimeGrid([selectedDate])
           ) : view === 'week' ? (
-            renderTimeGrid(weekDates, 'dates')
+            renderTimeGrid(weekDates)
           ) : view === 'month' ? (
             renderMonthView()
           ) : (
@@ -1302,10 +1643,10 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
             {[
               { color: 'bg-[#315B36]', label: 'Massage' },
               { color: 'bg-[#C9A66B]', label: 'Couples' },
-              { color: 'bg-[#A8794F]', label: 'Moroccan' },
-              { color: 'bg-[#3E6B66]', label: 'Thermal' },
-              { color: 'bg-[#A3646F]', label: 'Hands & Feet' },
-              { color: 'bg-[#465044]', label: 'Grooming' },
+              { color: 'bg-[#A8794F]', label: 'Morocco' },
+              { color: 'bg-[#A3646F]', label: 'Pedicure' },
+              { color: 'bg-[#465044]', label: 'Hair' },
+              { color: 'bg-[#C99B3B]', label: 'VIP Suites' },
             ].map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-sm ${item.color}`} />
@@ -1314,7 +1655,7 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
             ))}
           </div>
           <span className="font-mono ltr-isolate">
-            {t('calWorkspace.slotTip', 'Click any empty time slot to book · Click appointment for actions')}
+            {t('calWorkspace.slotTip', 'Click any empty time slot to book · 00:00–24:00 continuous')}
           </span>
         </div>
       </div>
@@ -1322,21 +1663,22 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
       {/* Mobile Floating + New Booking Button */}
       <button
         type="button"
-        onClick={() => openQuickBooking({ date: selectedDate, startTime: '14:00', source: 'PHONE' })}
+        onClick={() =>
+          openQuickBooking({ date: selectedDate, startTime: availabilityTime, source: 'PHONE' })
+        }
         aria-label={t('navigation.newBooking', 'New booking')}
         className="md:hidden fixed bottom-5 end-5 z-40 inline-flex h-13 w-13 items-center justify-center rounded-full bg-[#203D2A] text-white shadow-[0_12px_28px_-6px_rgba(32,61,42,0.55)] cursor-pointer"
       >
         <Plus className="h-6 w-6" />
       </button>
 
-      {/* Appointment Detail Drawer / Bottom Sheet */}
+      {/* Appointment Detail Sheet (with integrated RescheduleModal) */}
       <AppointmentDetailSheet
         booking={selectedBooking}
         onClose={() => setSelectedBookingId(null)}
         allBookings={rawBookings}
         conflicts={selectedBooking ? conflictMap.get(selectedBooking.id) ?? [] : []}
         services={services}
-        staff={staff}
         resources={resources}
         isDark={isDark}
         dataSource={dataSource}
@@ -1354,6 +1696,71 @@ export const ReceptionCalendarWorkspace: React.FC = () => {
           setSelectedBookingId(bk.id);
         }}
       />
+
+      {/* Desktop Drag-and-Drop Reschedule Confirmation Dialog */}
+      {pendingDrop && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-md rounded-3xl border border-[#E8E5DA] bg-[#FCFBF7] p-6 space-y-4 shadow-2xl text-start">
+            <h3 className="font-serif text-2xl text-[#203D2A]">Confirm Reschedule</h3>
+            <p className="text-xs text-[#5C615B]">
+              Moving <strong className="text-[#203D2A]">{pendingDrop.booking.customerName}</strong>{' '}
+              (<span className="font-mono">{pendingDrop.booking.reference}</span>). Capacity has been verified and all verified payments remain preserved.
+            </p>
+            <div className="rounded-2xl border border-[#E8E5DA] bg-white p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#777B73]">Current slot</span>
+                <span className="font-mono line-through text-[#8C2F26] ltr-isolate">
+                  {pendingDrop.booking.date} {pendingDrop.booking.startTime}–{pendingDrop.booking.endTime}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#777B73]">New slot</span>
+                <span className="font-mono font-semibold text-[#315B36] ltr-isolate">
+                  {pendingDrop.nextDate} {pendingDrop.nextStartTime}–{pendingDrop.nextEndTime}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#777B73]">Assigned units</span>
+                <span className="font-medium text-[#203D2A]">{pendingDrop.unitLabel || 'Auto-assigned'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-[#EFECE3] pt-2">
+                <span className="text-[#777B73]">Preserved verified paid</span>
+                <span className="font-mono font-semibold text-[#203D2A] tabular-nums">
+                  {formatEtbFromMinor(
+                    deriveBookingFinancials(pendingDrop.booking, financialLedger, [], []).verifiedPaidMinor
+                  )}
+                </span>
+              </div>
+            </div>
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-[#5C615B]">Reason (optional)</span>
+              <input
+                type="text"
+                value={dropReason}
+                onChange={(e) => setDropReason(e.target.value)}
+                placeholder="Customer requested later time"
+                className="w-full rounded-xl border border-[#DDD8CC] bg-white px-3 py-2 text-xs text-[#292E29]"
+              />
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDrop(null)}
+                className="rounded-xl border border-[#DDD8CC] bg-white px-4 py-2 text-xs font-semibold text-[#5C615B] hover:bg-[#F5F1E7] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmPendingDrop}
+                className="rounded-xl bg-[#203D2A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#315B36] cursor-pointer"
+              >
+                Confirm Move
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

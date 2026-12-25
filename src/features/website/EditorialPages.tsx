@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, BadgeCheck, Camera, LogOut, Mail, MapPin, Phone, ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAura } from '@/src/app/providers/AuraProvider';
-import { useCustomerIdentity } from '@/src/hooks/useCustomerIdentity';
+import { useAuth } from '@/src/hooks/useAuth';
+import { getFirebaseAuthSetupChecklist } from '@/src/services/GoogleAuthService';
+import {
+  buildTelHref,
+  buildTelegramContactUrl,
+  buildWhatsAppClickToChatUrl,
+  isRealConfiguredEmail,
+  OFFICIAL_MAPS_URL,
+} from '@/src/services/business/businessConfig';
 import { CustomerAvatar } from '@/src/components/customer/CustomerAvatar';
 import { WellnessImageFrame } from '@/src/components/wellness/WellnessImageFrame';
 import { AuraButton, AuraImage, RevealBlock, SpotlightGlassCard } from '@/src/components/common/GlassMotion';
@@ -12,6 +20,7 @@ import {
   GoogleIcon,
   GoogleMapsIcon,
   InstagramIcon,
+  TelegramIcon,
   TikTokIcon,
   WhatsAppIcon,
 } from '@/src/components/common/BrandIcons';
@@ -21,7 +30,7 @@ import { formatTimeRange24 } from '@/src/utils/timeFormat';
 
 export const WellnessPage: React.FC = () => {
   const { t } = useTranslation();
-  const { cms } = useAura();
+  const { cms, businessProfile } = useAura();
   const publishedCenterPhotos = cms.centerPhotos.filter((p) => p.visible);
 
   const featuredSpaces = [
@@ -31,46 +40,46 @@ export const WellnessPage: React.FC = () => {
       text: t('homepage.moroccanDesc'),
       image: SPA_IMAGES.moroccanBath,
       objectPosition: 'center center',
-      link: '/services/moroccan-bath',
+      link: '/services/single-morocco',
     },
     {
-      title: t('homepage.thermalTitle'),
+      title: t('services.items.couple-morocco.name'),
       eyebrow: t('services.catBath'),
-      text: t('homepage.thermalDesc'),
+      text: t('services.items.couple-morocco.short'),
       image: SPA_IMAGES.steamSauna,
       objectPosition: 'center center',
-      link: '/services/sauna',
+      link: '/services/couple-morocco',
     },
     {
-      title: t('services.items.single-massage.name'),
+      title: t('services.items.single-body-massage.name'),
       eyebrow: t('services.catMassage'),
-      text: t('services.items.single-massage.short'),
-      image: SPA_IMAGES.massage,
+      text: t('services.items.single-body-massage.short'),
+      image: SPA_IMAGES.massageRoom,
       objectPosition: 'center center',
-      link: '/services/single-massage',
+      link: '/services/single-body-massage',
     },
   ];
 
   const gallerySpaces = [
-    { src: SPA_IMAGES.moroccanBath, caption: t('wellness.captionBath') },
-    { src: SPA_IMAGES.steamSauna, caption: t('wellness.captionSauna') },
+    { src: SPA_IMAGES.moroccanBathRoom, caption: t('wellness.captionBath') },
+    { src: SPA_IMAGES.steamSaunaRoom, caption: t('wellness.captionSauna') },
     { src: SPA_IMAGES.massage, caption: t('wellness.captionMassage') },
-    { src: SPA_IMAGES.nails, caption: t('wellness.captionNails') },
-    { src: SPA_IMAGES.grooming, caption: t('wellness.captionGrooming') },
+    { src: SPA_IMAGES.nailLounge, caption: t('wellness.captionNails') },
+    { src: SPA_IMAGES.groomingSuite, caption: t('wellness.captionGrooming') },
   ];
 
   return (
-    <div className="pt-28 sm:pt-32 pb-20 lg:pb-24 mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12 xl:px-16 space-y-16 lg:space-y-24 text-start">
+    <div className="pt-22 sm:pt-32 pb-16 sm:pb-20 lg:pb-24 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12 xl:px-16 space-y-12 sm:space-y-16 lg:space-y-24 text-start">
       {/* Editorial Intro + Full-Width Hero Frame (16:9 native 1376x768) */}
-      <div className="space-y-8 lg:space-y-10">
+      <div className="space-y-6 sm:space-y-8 lg:space-y-10">
         <RevealBlock className="max-w-3xl">
           <p className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#A8794F]">
             {t('homepage.facilitiesEyebrow')}
           </p>
-          <h1 className="mt-2 font-serif text-4xl sm:text-5xl lg:text-6xl font-medium text-[#203D2A] leading-[1.08]">
+          <h1 className="mt-2 font-serif text-3xl sm:text-5xl lg:text-6xl font-medium text-[#203D2A] leading-[1.08]">
             {t('homepage.facilitiesHeading')}
           </h1>
-          <p className="mt-4 text-base sm:text-lg text-[#777B73] leading-relaxed max-w-2xl">
+          <p className="mt-3 sm:mt-4 text-sm sm:text-lg text-[#777B73] leading-relaxed max-w-2xl">
             {t('homepage.facilitiesBody')}
           </p>
         </RevealBlock>
@@ -108,14 +117,14 @@ export const WellnessPage: React.FC = () => {
                 />
               </div>
               <div
-                className={`lg:col-span-5 min-w-0 p-7 sm:p-10 xl:p-12 flex flex-col justify-center ${
+                className={`lg:col-span-5 min-w-0 p-5 sm:p-10 xl:p-12 flex flex-col justify-center ${
                   i % 2 === 1 ? 'lg:order-1' : 'lg:order-2'
                 }`}
               >
                 <p className="text-[11px] font-medium tracking-[0.2em] uppercase text-[#A8794F]">
                   {block.eyebrow}
                 </p>
-                <h2 className="mt-2 font-serif text-3xl sm:text-4xl text-[#203D2A] leading-tight">
+                <h2 className="mt-2 font-serif text-2xl sm:text-4xl text-[#203D2A] leading-tight">
                   {block.title}
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-[#777B73] leading-relaxed">
@@ -127,11 +136,25 @@ export const WellnessPage: React.FC = () => {
                       {t('common.viewDetails')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                     </AuraButton>
                   </Link>
-                  <Link to="/book">
-                    <AuraButton variant="primary" size="sm">
-                      {t('common.bookNow')}
-                    </AuraButton>
-                  </Link>
+                  {(() => {
+                    const waLink = buildWhatsAppClickToChatUrl(
+                      businessProfile.whatsappNumber,
+                      `Hello Bab's Dreams, I would like to book: ${block.title}.`
+                    );
+                    return waLink ? (
+                      <a href={waLink} target="_blank" rel="noopener noreferrer">
+                        <AuraButton variant="primary" size="sm">
+                          {t('common.bookNow')}
+                        </AuraButton>
+                      </a>
+                    ) : (
+                      <Link to="/book#contact">
+                        <AuraButton variant="primary" size="sm">
+                          {t('common.bookNow')}
+                        </AuraButton>
+                      </Link>
+                    );
+                  })()}
                 </div>
               </div>
             </SpotlightGlassCard>
@@ -153,12 +176,12 @@ export const WellnessPage: React.FC = () => {
           </p>
         </RevealBlock>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
           {gallerySpaces.map((item, idx) => (
             <RevealBlock
               key={item.caption}
               delay={idx * 0.04}
-              className={idx === 0 ? 'sm:col-span-2 lg:col-span-2' : ''}
+              className={idx === 0 ? 'col-span-2 lg:col-span-2' : ''}
             >
               <WellnessImageFrame
                 src={item.src}
@@ -202,7 +225,7 @@ export const WellnessPage: React.FC = () => {
         </RevealBlock>
 
         {publishedCenterPhotos.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
             {publishedCenterPhotos.map((photo) => (
               <div
                 key={photo.id}
@@ -236,7 +259,7 @@ export const WellnessPage: React.FC = () => {
             </div>
             <p className="font-serif text-2xl text-[#203D2A]">Real Center Photos Coming Soon</p>
             <p className="text-xs sm:text-sm text-[#777B73] max-w-lg leading-relaxed">
-              The images above reflect our planned interior direction. Real site progress and finished room photos will appear automatically in this gallery as soon as they are published by AURA management.
+              The images above reflect our planned interior direction. Real site progress and finished room photos will appear automatically in this gallery as soon as they are published by Bab's Dreams management.
             </p>
           </div>
         )}
@@ -248,16 +271,16 @@ export const WellnessPage: React.FC = () => {
 export const AboutPage: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <div className="pt-28 sm:pt-32 pb-16 mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12 xl:px-16 space-y-16 text-start">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+    <div className="pt-22 sm:pt-32 pb-16 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12 xl:px-16 space-y-12 sm:space-y-16 text-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 items-stretch">
         <RevealBlock className="lg:col-span-6 flex flex-col justify-center">
           <p className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#A8794F]">
             {t('navigation.about')}
           </p>
-          <h1 className="mt-2 font-serif text-4xl sm:text-6xl font-medium text-[#203D2A]">
+          <h1 className="mt-2 font-serif text-3xl sm:text-5xl lg:text-6xl font-medium text-[#203D2A]">
             {t('homepage.introHeading')}
           </h1>
-          <p className="mt-5 text-base text-[#777B73] leading-relaxed">
+          <p className="mt-4 sm:mt-5 text-sm sm:text-base text-[#777B73] leading-relaxed">
             {t('homepage.introBody')}
           </p>
           <p className="mt-4 text-sm text-[#777B73] leading-relaxed">
@@ -276,7 +299,7 @@ export const AboutPage: React.FC = () => {
           <div className="glass-light rounded-3xl p-2 h-full">
             <AuraImage
               src={SPA_IMAGES.hero}
-              alt="AURA Spa sanctuary"
+              alt="Bab's Dreams sanctuary"
               loading="eager"
               fetchPriority="high"
               width={1376}
@@ -304,12 +327,18 @@ export const AboutPage: React.FC = () => {
 };
 
 export const ContactPage: React.FC = () => {
-  const { cms, pushToast } = useAura();
+  const { cms, businessProfile, pushToast } = useAura();
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; message?: string }>({});
+
+  const telHref = buildTelHref(businessProfile.phoneNumber);
+  const waHref = buildWhatsAppClickToChatUrl(businessProfile.whatsappNumber);
+  const tgHref = buildTelegramContactUrl(businessProfile.telegramHandle);
+  const hasRealEmail = isRealConfiguredEmail(businessProfile.email);
+  const mapsUrl = businessProfile.googleMapsUrl || cms.googleMapsUrl || OFFICIAL_MAPS_URL;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,16 +356,16 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="pt-28 sm:pt-32 pb-16 mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12 xl:px-16 text-start">
-      <RevealBlock className="max-w-2xl mb-12">
+    <div className="pt-22 sm:pt-32 pb-16 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12 xl:px-16 text-start">
+      <RevealBlock className="max-w-2xl mb-8 sm:mb-12">
         <p className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#A8794F]">
           {t('navigation.contact')}
         </p>
-        <h1 className="mt-2 font-serif text-4xl sm:text-6xl font-medium text-[#203D2A]">
+        <h1 className="mt-2 font-serif text-3xl sm:text-5xl lg:text-6xl font-medium text-[#203D2A]">
           {t('homepage.visitUs')}
         </h1>
-        <p className="mt-3 text-base text-[#777B73]">
-          {t('common.locationFull')}
+        <p className="mt-3 text-sm sm:text-base text-[#777B73]">
+          {businessProfile.locationLabel || t('common.locationFull')}
         </p>
       </RevealBlock>
 
@@ -345,26 +374,47 @@ export const ContactPage: React.FC = () => {
           <div className="glass-light rounded-2xl p-6 sm:p-8 space-y-5">
             <div className="flex items-start gap-3 text-sm">
               <MapPin className="h-4 w-4 text-[#D5AA55] shrink-0 mt-1" />
-              <p className="text-[#292E29]">{t('common.locationFull')}</p>
+              <p className="text-[#292E29]">{businessProfile.locationLabel || t('common.locationFull')}</p>
             </div>
             <div className="flex items-center gap-3 text-sm text-[#777B73]">
               <Phone className="h-4 w-4 text-[#D5AA55] shrink-0" />
-              <span className="ltr-isolate">{cms.contactPhone}</span>
+              {telHref ? (
+                <a href={telHref} className="ltr-isolate text-[#203D2A] font-medium hover:underline">
+                  {businessProfile.phoneNumber}
+                </a>
+              ) : (
+                <span className="text-[#777B73]">{t('babs.phonePendingConfig', 'Phone number to be confirmed')}</span>
+              )}
             </div>
             <div className="flex items-center gap-3 text-sm text-[#777B73]">
               <Mail className="h-4 w-4 text-[#D5AA55] shrink-0" />
-              <span className="ltr-isolate">{cms.contactEmail}</span>
+              {hasRealEmail ? (
+                <a href={`mailto:${businessProfile.email}`} className="ltr-isolate text-[#203D2A] font-medium hover:underline">
+                  {businessProfile.email}
+                </a>
+              ) : (
+                <span className="text-[#777B73]">{t('babs.emailPendingConfig', 'Email address to be confirmed')}</span>
+              )}
             </div>
+
+            {!telHref && !waHref && !tgHref && (
+              <div className="rounded-xl bg-[#D5AA55]/12 border border-[#D5AA55]/35 px-3.5 py-2.5 text-xs text-[#6B4F19]">
+                {t(
+                  'babs.contactConfigNotice',
+                  'Reception phone, WhatsApp, and Telegram links will appear here once configured by management.'
+                )}
+              </div>
+            )}
 
             <div className="pt-5 border-t border-[#E8E5DA]">
               <p className="text-xs font-semibold text-[#203D2A] mb-2">
                 {t('homepage.openingHoursLabel')}
               </p>
               <div className="space-y-1.5 text-xs">
-                {cms.openingHours.map((h) => (
+                {businessProfile.openingHours.map((h) => (
                   <div key={h.day} className="flex justify-between gap-4">
                     <span className="text-[#777B73]">{h.day}</span>
-                    <span className="font-mono tabular-nums text-[#292E29] ltr-isolate">
+                    <span className="font-sans font-medium tracking-[0.01em] tabular-nums text-[#203D2A] ltr-isolate">
                       {h.closed ? t('common.closed') : formatTimeRange24(h.open, h.close)}
                     </span>
                   </div>
@@ -374,7 +424,7 @@ export const ContactPage: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2.5">
               <a
-                href={cms.googleMapsUrl || 'https://maps.app.goo.gl/sBC1epR4XqYZsJGbA'}
+                href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -383,24 +433,29 @@ export const ContactPage: React.FC = () => {
                   {t('common.directions')}
                 </AuraButton>
               </a>
+              {waHref && (
+                <a href={waHref} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
+                  <WhatsAppIcon className="h-4.5 w-4.5" />
+                </a>
+              )}
+              {tgHref && (
+                <a href={tgHref} target="_blank" rel="noopener noreferrer" aria-label="Telegram" className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
+                  <TelegramIcon className="h-4.5 w-4.5" />
+                </a>
+              )}
               {cms.socialLinks.instagram && (
-                <a href={cms.socialLinks.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="p-2 rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
-                  <InstagramIcon className="h-4 w-4" />
+                <a href={cms.socialLinks.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
+                  <InstagramIcon className="h-4.5 w-4.5" />
                 </a>
               )}
               {cms.socialLinks.tiktok && (
-                <a href={cms.socialLinks.tiktok} target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="p-2 rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
-                  <TikTokIcon className="h-4 w-4" />
+                <a href={cms.socialLinks.tiktok} target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
+                  <TikTokIcon className="h-4.5 w-4.5" />
                 </a>
               )}
               {cms.socialLinks.facebook && (
-                <a href={cms.socialLinks.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="p-2 rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
-                  <FacebookIcon className="h-4 w-4" />
-                </a>
-              )}
-              {cms.socialLinks.whatsapp && (
-                <a href={cms.socialLinks.whatsapp} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="p-2 rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
-                  <WhatsAppIcon className="h-4 w-4" />
+                <a href={cms.socialLinks.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-white/80 border border-[#E8E5DA] hover:bg-white transition-colors">
+                  <FacebookIcon className="h-4.5 w-4.5" />
                 </a>
               )}
             </div>
@@ -410,6 +465,9 @@ export const ContactPage: React.FC = () => {
         <RevealBlock delay={0.08} className="lg:col-span-7">
           <form onSubmit={handleSubmit} className="glass-light-strong rounded-2xl p-6 sm:p-8 space-y-5" noValidate>
             <h2 className="font-serif text-3xl text-[#203D2A]">{t('forms.sendEnquiry')}</h2>
+            <p className="text-xs text-[#777B73]">
+              {t('babs.enquiryHelper', 'This form submits a preview enquiry only. For fastest booking confirmation, please call reception during opening hours.')}
+            </p>
             <FormField label={t('forms.fullName')} required error={errors.name}>
               <input
                 type="text"
@@ -446,21 +504,28 @@ export const ContactPage: React.FC = () => {
 };
 
 export const LoginPage: React.FC = () => {
-  const [searchParams] = useSearchParams();
-  const isStaffEntry = searchParams.get('entry') === 'staff';
   const navigate = useNavigate();
   const { pushToast } = useAura();
   const { t } = useTranslation();
   const {
     isAuthenticated,
     isConfigured,
+    identity,
     profile,
-    setupChecklist,
+    effectiveRole,
     errorCode,
     signInWithGoogle,
     signOut,
-  } = useCustomerIdentity();
+  } = useAuth();
   const [submitting, setSubmitting] = useState(false);
+  const setupChecklist = getFirebaseAuthSetupChecklist();
+
+  const resolveStaffDestination = (role: string | null) => {
+    if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'MANAGER' || role === 'ACCOUNTANT') {
+      return '/admin';
+    }
+    return '/reception';
+  };
 
   const errorMessage =
     errorCode === 'popup_closed'
@@ -484,47 +549,56 @@ export const LoginPage: React.FC = () => {
     const ok = await signInWithGoogle();
     setSubmitting(false);
     if (ok) {
-      navigate(isStaffEntry ? '/admin' : '/account');
+      navigate(resolveStaffDestination(effectiveRole));
     } else if (!isConfigured) {
       pushToast(t('auth.configRequiredTitle'), t('auth.configRequiredBody'), 'warning');
     }
   };
 
+  const displayName = identity?.displayName || profile?.displayName || 'Staff Member';
+  const displayEmail = identity?.email || profile?.email || '';
+  const displayPhoto = identity?.photoURL || profile?.photoURL || null;
+
   return (
-    <div className="min-h-[82vh] pt-28 pb-16 px-6 flex items-center justify-center">
+    <div className="min-h-[82vh] pt-22 sm:pt-28 pb-16 px-4 sm:px-6 flex items-center justify-center">
       <RevealBlock className="w-full max-w-lg">
-        <div className="glass-light-strong rounded-3xl p-7 sm:p-9 space-y-6 text-start relative overflow-hidden">
+        <div className="glass-light-strong rounded-3xl p-5 sm:p-9 space-y-6 text-start relative overflow-hidden">
           <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] led-glow-line" />
 
           <div className="text-center">
             <p className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#A8794F]">
-              {isStaffEntry ? t('navigation.superAdmin') : t('customer.portalTitle')}
+              {t('babs.staffAccessEyebrow', "Bab's Dreams · Internal Team")}
             </p>
-            <h1 className="mt-2 font-serif text-4xl font-medium text-[#203D2A]">
-              {t('navigation.signIn')}
+            <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-medium text-[#203D2A]">
+              {t('babs.staffSignInTitle', 'Staff & Admin Sign-In')}
             </h1>
             <p className="mt-2 text-sm text-[#777B73]">
-              {isConfigured ? t('auth.providerGoogle') : t('auth.configRequiredTitle')}
+              {t(
+                'babs.staffSignInSub',
+                'Authorized receptionists and administrators only. Guests do not need an account to book.'
+              )}
             </p>
           </div>
 
-          {isAuthenticated && profile ? (
+          {isAuthenticated ? (
             <div className="rounded-2xl bg-white/85 border border-[#65A84F]/35 p-5 space-y-4">
               <div className="flex items-center gap-3.5">
-                <CustomerAvatar name={profile.displayName} photoURL={profile.photoURL} size="lg" ring />
+                <CustomerAvatar name={displayName} photoURL={displayPhoto} size="lg" ring />
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#203D2A] truncate">{profile.displayName}</p>
-                  <p className="text-xs text-[#777B73] ltr-isolate truncate">{profile.email}</p>
+                  <p className="font-semibold text-[#203D2A] truncate">{displayName}</p>
+                  {displayEmail && (
+                    <p className="text-xs text-[#777B73] ltr-isolate truncate">{displayEmail}</p>
+                  )}
                   <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#315B36]">
                     <BadgeCheck className="h-3.5 w-3.5" />
-                    {t('auth.providerGoogle')}
+                    {effectiveRole || t('auth.providerGoogle')}
                   </span>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link to="/account" className="flex-1">
+                <Link to={resolveStaffDestination(effectiveRole)} className="flex-1">
                   <AuraButton variant="primary" size="md" className="w-full">
-                    {t('navigation.customerPortal')}
+                    {t('babs.openDashboard', 'Open Workspace')}
                   </AuraButton>
                 </Link>
                 <AuraButton
@@ -584,15 +658,13 @@ export const LoginPage: React.FC = () => {
             </>
           )}
 
-          {/* Separated Development Preview Portal Switcher */}
+          {/* Discreet Demo Preview Links — Staff & Admin only */}
           <div className="pt-4 border-t border-[#E8E5DA] text-center space-y-3">
             <p className="text-[11px] uppercase tracking-wider text-[#777B73]">
               {t('auth.devPreviewDivider')}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-              <Link to="/account"><AuraButton variant="ghost" size="sm">{t('navigation.customerPortal')}</AuraButton></Link>
               <Link to="/reception"><AuraButton variant="ghost" size="sm">{t('navigation.receptionist')}</AuraButton></Link>
-              <Link to="/staff"><AuraButton variant="ghost" size="sm">{t('navigation.serviceOperator')}</AuraButton></Link>
               <Link to="/admin"><AuraButton variant="ghost" size="sm">{t('navigation.superAdmin')}</AuraButton></Link>
             </div>
           </div>

@@ -120,11 +120,68 @@ export function formatDateTime24(date: Date = new Date()): string {
 }
 
 /**
- * Generates clean 24-hour time slots for booking & calendar pickers.
+ * Parses an HH:mm 24-hour string into minutes since 00:00 (supports "24:00" -> 1440).
  */
-export function generateTimeSlots24(startHour = 8, endHour = 21, stepMinutes = 60): string[] {
+export function toMinutes24(value: string): number {
+  const trimmed = String(value ?? '').trim();
+  if (trimmed === '24:00') return 1440;
+  const match = trimmed.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (!match) return 0;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  if (h === 24 && m === 0) return 1440;
+  return Math.max(0, Math.min(23, h)) * 60 + Math.max(0, Math.min(59, m));
+}
+
+/**
+ * Formats minutes since 00:00 into strict 24-hour HH:mm (wraps modulo 1440).
+ */
+export function formatMinutes24(totalMinutes: number): string {
+  const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  return formatTime24(Math.floor(wrapped / 60), wrapped % 60);
+}
+
+/**
+ * Converts a YYYY-MM-DD date string into an integer UTC epoch day index.
+ */
+export function isoDateToEpochDay(isoDate: string): number {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+
+/**
+ * Adds whole days to a YYYY-MM-DD date string safely without timezone drift.
+ */
+export function addDaysToIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+/**
+ * Returns signed day difference (toIso - fromIso).
+ */
+export function diffDaysIso(fromIso: string, toIso: string): number {
+  return isoDateToEpochDay(toIso) - isoDateToEpochDay(fromIso);
+}
+
+/**
+ * Converts a local (Africa/Addis_Ababa) date + HH:mm pair into an absolute minute timeline integer.
+ */
+export function parseLocalDateTimeToEpochMin(isoDate: string, hhmm: string): number {
+  return isoDateToEpochDay(isoDate) * 1440 + toMinutes24(hhmm);
+}
+
+/**
+ * Generates clean 24-hour time slots for booking & calendar pickers (defaults to full 24/7 day).
+ */
+export function generateTimeSlots24(startHour = 0, endHour = 23, stepMinutes = 30): string[] {
   const slots: string[] = [];
-  for (let total = startHour * 60; total <= endHour * 60; total += stepMinutes) {
+  const lastMinute = endHour >= 23 ? 23 * 60 + (60 - stepMinutes) : endHour * 60;
+  for (let total = startHour * 60; total <= lastMinute; total += stepMinutes) {
     const h = Math.floor(total / 60);
     const m = total % 60;
     if (h < 24) {
@@ -135,12 +192,79 @@ export function generateTimeSlots24(startHour = 8, endHour = 21, stepMinutes = 6
 }
 
 /**
- * Adds minutes to an HH:mm 24-hour string and returns a strict 24-hour HH:mm string.
+ * Adds minutes to an HH:mm 24-hour string and wraps cleanly across midnight (strict 24-hour HH:mm).
  */
 export function addMinutesToTime24(time24: string, minutesToAdd: number): string {
-  const [h, m] = toTime24String(time24).split(':').map(Number);
-  const total = Math.min(23 * 60 + 59, Math.max(0, h * 60 + m + minutesToAdd));
-  return formatTime24(Math.floor(total / 60), total % 60);
+  const base = toMinutes24(time24);
+  return formatMinutes24(base + minutesToAdd);
+}
+
+/**
+ * Adds duration minutes to a YYYY-MM-DD + HH:mm start, returning end date, end time, and midnight wrap flag.
+ */
+export function addMinutesWithDateWrap(
+  dateIso: string,
+  startTime24: string,
+  durationMinutes: number
+): { endDate: string; endTime: string; crossesMidnight: boolean; dayOffset: number } {
+  const startMin = toMinutes24(startTime24);
+  const safeDuration = Math.max(1, Math.round(durationMinutes));
+  const totalEndMin = startMin + safeDuration;
+  const dayOffset = Math.floor(totalEndMin / 1440);
+  const endTime = formatMinutes24(totalEndMin);
+  const endDate = dayOffset === 0 ? dateIso : addDaysToIsoDate(dateIso, dayOffset);
+  return {
+    endDate,
+    endTime,
+    crossesMidnight: dayOffset > 0,
+    dayOffset,
+  };
+}
+
+/**
+ * Returns true if a booking crosses midnight (either explicit endDate > date or endTime <= startTime).
+ */
+export function isOvernightInterval(
+  dateIso: string,
+  startTime: string,
+  endTime: string,
+  endDate?: string
+): boolean {
+  if (endDate && endDate > dateIso) return true;
+  return toMinutes24(endTime) <= toMinutes24(startTime);
+}
+
+/**
+ * Resolves the effective endDate of a booking interval.
+ */
+export function resolveEffectiveEndDate(
+  dateIso: string,
+  startTime: string,
+  endTime: string,
+  endDate?: string
+): string {
+  if (endDate && endDate >= dateIso) return endDate;
+  return toMinutes24(endTime) <= toMinutes24(startTime)
+    ? addDaysToIsoDate(dateIso, 1)
+    : dateIso;
+}
+
+/**
+ * Formats a booking interval clearly in strict 24-hour format, annotating next-day wrap when overnight.
+ */
+export function formatBookingIntervalLabel(
+  dateIso: string,
+  startTime: string,
+  endTime: string,
+  endDate?: string
+): string {
+  const s = toTime24String(startTime);
+  const e = toTime24String(endTime);
+  if (isOvernightInterval(dateIso, startTime, endTime, endDate)) {
+    const resolvedEnd = resolveEffectiveEndDate(dateIso, startTime, endTime, endDate);
+    return `${s}–${e} (+1d ${resolvedEnd.slice(5)})`;
+  }
+  return `${s}–${e}`;
 }
 
 /**
@@ -152,10 +276,14 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function formatEditorialDate(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return `${DAYS[d.getDay()]}, ${pad2(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return `${DAYS[d.getUTCDay()]}, ${pad2(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 export function getTodayIso(): string {
   return formatAddisDateIso(new Date());
+}
+
+export function getNowAddisTime24(): string {
+  return formatAddisTime24(new Date());
 }

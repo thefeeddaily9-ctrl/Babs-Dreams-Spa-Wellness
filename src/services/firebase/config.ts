@@ -168,6 +168,24 @@ if (configStatus.configured) {
       // Ignore duplicate emulator connection during hot reloads
     }
   }
+
+  // Optional Firebase App Check initialization (only active when a real reCAPTCHA v3 site key is supplied)
+  if (
+    typeof window !== 'undefined' &&
+    resolvedConfig.recaptchaSiteKey &&
+    !isPlaceholderValue(resolvedConfig.recaptchaSiteKey)
+  ) {
+    void import('firebase/app-check')
+      .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+        initializeAppCheck(appInstance!, {
+          provider: new ReCaptchaV3Provider(resolvedConfig.recaptchaSiteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+      })
+      .catch(() => {
+        // Non-blocking: App Check remains inactive if key or script fails to load
+      });
+  }
 }
 
 export const firebaseApp = appInstance;

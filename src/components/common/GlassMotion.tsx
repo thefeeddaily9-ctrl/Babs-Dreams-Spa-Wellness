@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { triggerHaptic } from '@/src/utils/haptics';
+import { normalizeSpaImageUrl } from '@/src/services/sampleData';
 
 /**
  * React Bits-inspired smooth blur + rise reveal section respecting reduced motion.
@@ -13,10 +14,10 @@ export const RevealBlock: React.FC<{
 }> = ({ children, delay = 0, className = '' }) => {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
-      whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-      viewport={{ once: true, amount: 0.14 }}
-      transition={{ duration: 0.55, delay, ease: [0.16, 1, 0.3, 1] }}
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.42, delay, ease: [0.16, 1, 0.3, 1] }}
       className={className}
     >
       {children}
@@ -222,15 +223,22 @@ export const AuraImage: React.FC<AuraImageProps> = ({
   width,
   height,
 }) => {
+  const resolvedSrc = normalizeSpaImageUrl(src);
+  const imgRef = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-    setLoaded(false);
-  }, [src]);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [resolvedSrc]);
 
-  if (failed || !src) {
+  if (failed || !resolvedSrc) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#315B36] via-[#203D2A] to-[#A8794F]/80 text-[#F5F1E7]/90 ${className}`}
@@ -254,7 +262,8 @@ export const AuraImage: React.FC<AuraImageProps> = ({
         />
       )}
       <img
-        src={src}
+        ref={imgRef}
+        src={resolvedSrc}
         alt={alt}
         width={width}
         height={height}
@@ -266,7 +275,7 @@ export const AuraImage: React.FC<AuraImageProps> = ({
         onError={() => setFailed(true)}
         className={`h-full w-full ${
           objectFit === 'contain' ? 'object-contain' : 'object-cover'
-        } transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        } transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           loaded ? 'opacity-100' : 'opacity-0'
         } ${imgClassName}`}
         style={{ objectPosition }}

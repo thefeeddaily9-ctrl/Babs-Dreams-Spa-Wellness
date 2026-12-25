@@ -1,6 +1,6 @@
 {
-  "name": "AURA Spa & Wellness",
-  "description": "Luxury spa and wellness digital platform for AURA Spa & Wellness in Bole Atlas, Addis Ababa, featuring public booking, customer portal, receptionist operations, operator workflow, and super admin management.",
+  "name": "Bab's Dreams",
+  "description": "Calm, restorative spa and wellness platform for Bab's Dreams in Bole Atlas, Addis Ababa, featuring a public website, receptionist-led booking with WhatsApp/Telegram communication and manual payment proof verification, and Super Admin management.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

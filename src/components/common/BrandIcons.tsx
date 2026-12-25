@@ -98,6 +98,17 @@ export const WhatsAppIcon: React.FC<IconProps> = ({ className = 'h-4 w-4' }) => 
   </svg>
 );
 
+/** Telegram mark */
+export const TelegramIcon: React.FC<IconProps> = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#229ED9" />
+    <path
+      fill="#FFFFFF"
+      d="M17.1 7.2 5.9 11.5c-.76.3-.75.73-.14.92l2.88.9 1.1 3.38c.13.36.07.5.44.5.28 0 .4-.13.56-.28l1.36-1.32 2.83 2.09c.52.29.9.14 1.03-.48l1.85-8.74c.19-.76-.29-1.1-.81-.87Zm-1.95 2.08-4.53 4.09-.18 1.94-.85-2.72 5.56-3.31Z"
+    />
+  </svg>
+);
+
 /** Chapa badge mark */
 export const ChapaBadgeIcon: React.FC<IconProps> = ({ className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">

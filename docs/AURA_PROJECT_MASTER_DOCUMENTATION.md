@@ -1,7 +1,10 @@
-# AURA Spa & Wellness — Master Project Documentation & Phase 1.04 Audit
+# Bab's Dreams (formerly AURA Spa & Wellness) — Master Project Documentation
 
-**Last audited:** Phase 1.05 (2026-12-23)  
-**Scope:** Complete source-verified technical, architectural, security, operational, and phase-status record covering Phases 1.01, 1.02, 1.03, 2.01, 2.02, 1.04, and 1.05.  
+> **Phase 1.07 Update (2026-12-24):** **Bab's Dreams** now operates **24/7 (`00:00–24:00`, `Africa/Addis_Ababa`, strict 24H `HH:mm`)** with **service-capacity scheduling** across all 11 services (separate VIP pools), **overnight/midnight projection**, **no Service Operator role/assignments**, upgraded receptionist **Overview / All Bookings search-filter-sort / Available Rooms & Stations / Reschedule modal / Edit Customer**, and **4-locale parity (980 keys)**. See [34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md](./34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md).  
+> **Phase 1.06 Update (2026-12-24):** Business identity updated to **Bab's Dreams** and operating model simplified to **Method 1 (Public Website + Receptionist System + Super Admin System)** with manual WhatsApp/Telegram communication and manual payment proof verification. Online shop, customer portal, and Chapa checkout routes were removed from the active UI while backend collections remain preserved. See [33_BABS_DREAMS_BUSINESS_MODEL_AND_OPERATIONS.md](./33_BABS_DREAMS_BUSINESS_MODEL_AND_OPERATIONS.md).
+
+**Last audited:** Phase 1.07 (2026-12-24)  
+**Scope:** Complete source-verified technical, architectural, security, operational, and phase-status record covering Phases 1.01, 1.02, 1.03, 2.01, 2.02, 1.04, 1.05, 1.06, and 1.07.  
 **Security note:** Zero secrets, private keys, service-account credentials, or payment gateway tokens are included in this document.
 
 > **Verification Legend**
@@ -32,6 +35,8 @@ The following 13 domain documents remain in `/docs/` and complement this master 
 - [SHOP_SECURITY_REVIEW.md](./SHOP_SECURITY_REVIEW.md)
 - [STAFF_ROLES_AND_PERMISSIONS.md](./STAFF_ROLES_AND_PERMISSIONS.md)
 - [32_RECEPTIONIST_CALENDAR_AND_SCHEDULING.md](./32_RECEPTIONIST_CALENDAR_AND_SCHEDULING.md) *(Phase 1.05)*
+- [33_BABS_DREAMS_BUSINESS_MODEL_AND_OPERATIONS.md](./33_BABS_DREAMS_BUSINESS_MODEL_AND_OPERATIONS.md) *(Phase 1.06)*
+- [34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md](./34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md) *(Phase 1.07)*
 
 ---
 
@@ -451,3 +456,43 @@ See [BACKUP_AND_RECOVERY.md](./BACKUP_AND_RECOVERY.md). Recommended before go-li
   - Extended `AuraProvider` with `rescheduleBooking`, `updateBookingPaymentStatus`, and `updateBookingNotes` + audit logging.
   - Added `calWorkspace.*` translations across all 4 locales (**893 keys each, 100% parity**).
   - Drag-and-drop rescheduling honestly documented as not implemented pending server-side callable (`docs/32_RECEPTIONIST_CALENDAR_AND_SCHEDULING.md`).
+- **Phase 1.06:**
+  - Full rebrand from `AURA Spa & Wellness` to **Bab's Dreams** across website, portals, metadata, templates, and documentation.
+  - Simplified operating model to **Method 1 (Public Website + Receptionist System + Super Admin System)** with WhatsApp/Telegram communication templates and manual payment screenshot verification (no auto-confirm).
+  - Removed online shop, customer portal, and Chapa checkout from active UI while preserving historical Firestore collections and rules.
+- **Phase 1.07 (Current):**
+  - Configured **24/7 operating hours (`00:00–24:00`, Monday–Sunday)**, `Africa/Addis_Ababa`, strict 24-hour `HH:mm` formatting, and midnight/overnight appointment projection across Day/Week/Month views without duplicating records.
+  - Built pure **service-capacity scheduling engine** (`capacityEngine.ts`) covering all 11 Bab's Dreams services with exact concurrent unit counts and strictly separate VIP pools (`Single Body Massage`: 3, `Couple Body Massage`: 1, `Single Morocco`: 2, `Couple Morocco`: 2, `Feet Massage`: 7, `Woman Hair Dressing`: 8, `Woman Hair Dressing VIP`: 1, `Women Pedicure`: 3, `Women Pedicure VIP`: 1, `Men Pedicure`: 5, `Men Pedicure VIP`: 1). All prices and durations remain `TBD` (`null`).
+  - Removed `Service Operator` role/assignments from active UI, navigation (`/staff` redirects to `/reception`), filters, booking forms, detail sheets, and preview switchers.
+  - Upgraded **Receptionist Portal** (8 nav routes): date-selectable Overview with clickable KPIs & live room snapshot, full 24-hour Calendar with `Available Rooms & Stations` tab, `All Bookings` directory (search, 10 date presets, 9 sorts, multi-facet filters, pagination, row actions), shared capacity-validated `New Booking`/`Walk-ins` forms, dedicated `Available Rooms` page, `Customers` editor with clickable booking history, and `RescheduleModal` with self-exclusion, suggested slots, and audit trail (`rescheduleHistory`).
+  - Updated Super Admin service & capacity editors, 24H business-hours toggles, and `reschedule_updated` WhatsApp/Telegram template.
+  - Verified **4-locale parity (`en`, `am`, `fr`, `ar` RTL) at 980 keys each**, Phase 1.07 unit tests (24/7 wrap, overnight overlap, VIP isolation, reschedule self-exclusion, atomic group allocation), `vite build`, and `tsc --noEmit` (**0 errors**). See [34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md](./34_BABS_DREAMS_24_7_SERVICE_CAPACITY_AND_RECEPTION_OPERATIONS.md).
+
+
+
+---
+
+## Phase 1.08 Update — Payment-First Operations, Reception Check-In, Immutable Financial Ledger & Owner Dashboard
+See [35_BABS_DREAMS_PAYMENT_FIRST_OPERATIONS_AND_FINANCIAL_LEDGER.md](./35_BABS_DREAMS_PAYMENT_FIRST_OPERATIONS_AND_FINANCIAL_LEDGER.md) for full details and the Phase 1.08 acceptance matrix.
+- Payment-first phone booking workflow (`PAYMENT_PENDING`, temporary holds disabled by default via `holdEnabled: false`, `holdMinutes: 30`).
+- Unified walk-in booking + payment + immutable ledger + optional immediate check-in.
+- Dedicated phone-search arrival check-in page (`/reception/checkin`).
+- Immutable integer-santim `financialLedger` collection (`PAYMENT_RECEIVED`, `REFUND_ISSUED`, `EXPENSE_RECORDED`, `ADJUSTMENT`, `REVERSAL`), starts empty (`[]`), zero fake revenue.
+- Owner Dashboard (`/admin`) and Financial Ledger (`/admin/ledger`) with reconciliation (8 exception classes), formula-safe CSV export, Recharts trends, Service Performance, and Receptionist Activity.
+- Calendar confirmed-only default with `"Show pending requests"` toggle and desktop HTML5 drag-and-drop rescheduling with capacity recheck and confirmation dialog.
+- Cloud Functions callables added in `functions/src/index.ts` (requires Blaze plan CLI deployment).
+
+
+---
+
+## Phases 2–5 Update — Mobile-First PWA, Booking Hardening, Rules Deploy & Performance Audit
+
+- See [37_PHASE_3_BOOKING_ENGINE_AND_RESOURCE_MANAGEMENT.md](./37_PHASE_3_BOOKING_ENGINE_AND_RESOURCE_MANAGEMENT.md)
+- See [38_PHASE_4_FINANCIAL_OPERATIONS_AND_RECEPTION_WORKFLOW.md](./38_PHASE_4_FINANCIAL_OPERATIONS_AND_RECEPTION_WORKFLOW.md)
+- See [39_PHASE_5_SUPER_ADMIN_SECURITY_AND_PRODUCTION_LAUNCH.md](./39_PHASE_5_SUPER_ADMIN_SECURITY_AND_PRODUCTION_LAUNCH.md)
+- See [40_FINAL_PERFORMANCE_AUDIT.md](./40_FINAL_PERFORMANCE_AUDIT.md)
+- Added route-level `React.lazy()` code splitting, PWA manifest & branded icons, privacy-first Workbox `NetworkOnly` rules for all Firebase/API endpoints, offline indicator (RTL-safe), and mobile 5-step booking wizard with offline save guard.
+- Fixed Vite 8 / Rolldown chunking so `vendor-charts` (`462.57 kB`) and `vendor-xlsx` (`278.42 kB`) are **not** preloaded on the public homepage (`740.99 kB` raw / `223.55 kB` gzip saved).
+- Fixed `generateTimeSlots24(0, 23, 30)` to emit all **48** half-hour slots (`00:00`–`23:30`).
+- Deployed hardened `firestore.rules` (explicit `paymentSettings`, `paymentProofs`, and `serviceCapacities` rules).
+- Verified **4-locale parity (`en`, `am`, `fr`, `ar` RTL) at 1,004 leaf keys each** (0 missing, 0 extra) and all 7 automated `npx tsx` functional/security test groups passing.

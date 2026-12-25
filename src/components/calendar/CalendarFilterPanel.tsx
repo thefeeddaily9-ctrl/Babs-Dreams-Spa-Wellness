@@ -40,7 +40,7 @@ const ALL_PAYMENT_STATUSES: PaymentStatus[] = [
   'Reconciliation Required',
 ];
 
-const ALL_SOURCES: BookingSource[] = ['ONLINE', 'PHONE', 'WALK_IN'];
+const ALL_SOURCES: BookingSource[] = ['PHONE', 'WALK_IN', 'ONLINE'];
 
 const ALL_CATEGORIES: ServiceCategory[] = [
   'Massage',
@@ -54,7 +54,7 @@ interface CalendarFilterPanelProps {
   onClose: () => void;
   filters: CalendarFilterState;
   onChange: (next: CalendarFilterState) => void;
-  staff: StaffMember[];
+  staff?: StaffMember[];
   services: SpaService[];
   resources: SpaResource[];
   isDark: boolean;
@@ -66,7 +66,6 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
   onClose,
   filters,
   onChange,
-  staff,
   services,
   resources,
   isDark,
@@ -138,23 +137,7 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <label className="space-y-1 text-start">
-          <span className={labelClass}>{t('calWorkspace.filterStaff', 'Staff')}</span>
-          <select
-            value={filters.staffId}
-            onChange={(e) => update('staffId', e.target.value)}
-            className={selectClass}
-          >
-            <option value="all">{t('calWorkspace.allStaff', 'All staff')}</option>
-            {staff.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <label className="space-y-1 text-start">
           <span className={labelClass}>{t('calWorkspace.filterCategory', 'Category')}</span>
           <select
@@ -188,13 +171,13 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
         </label>
 
         <label className="space-y-1 text-start">
-          <span className={labelClass}>{t('calWorkspace.filterResource', 'Room / resource')}</span>
+          <span className={labelClass}>{t('calWorkspace.filterResource', 'Room / station pool')}</span>
           <select
             value={filters.resourceId}
             onChange={(e) => update('resourceId', e.target.value)}
             className={selectClass}
           >
-            <option value="all">{t('calWorkspace.allResources', 'All resources')}</option>
+            <option value="all">{t('calWorkspace.allResources', 'All rooms & stations')}</option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -265,7 +248,7 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
                   : 'border-[#E8E5DA] bg-white text-[#5C615B] hover:border-[#65A84F]/50'
               }`}
             >
-              {src}
+              {src === 'PHONE' ? 'Phone' : src === 'WALK_IN' ? 'Walk-in' : 'Online'}
             </button>
           ))}
         </div>
@@ -283,7 +266,6 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
 
   return (
     <>
-      {/* Desktop collapsible panel */}
       <div
         className={`hidden md:block rounded-2xl border p-4 shadow-sm ${
           isDark
@@ -294,7 +276,6 @@ export const CalendarFilterPanel: React.FC<CalendarFilterPanelProps> = ({
         {body}
       </div>
 
-      {/* Mobile slide-up drawer */}
       <div className="md:hidden fixed inset-0 z-50 flex items-end bg-black/45 backdrop-blur-[2px]">
         <div
           className="absolute inset-0"

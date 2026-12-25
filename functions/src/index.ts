@@ -2171,3 +2171,652 @@ export const createGroupBooking = onCall(async (request) => {
   };
 });
 
+// ---------------------------------------------------------------------------
+// PHASE 1.08 — PAYMENT-FIRST BOOKING, IMMUTABLE LEDGER & ATOMIC RESCHEDULE
+// ---------------------------------------------------------------------------
+
+/**
+ * 17. Records a manually verified payment atomically in the immutable `financialLedger`
+ *     collection using exact integer ETB minor units (1 ETB = 100 santim).
+ *     Prevents duplicate postings via `idempotencyKey` and duplicate `externalReference`.
+ */
+export const recordVerifiedPaymentAndLedger = onCall(async (request) => {
+  const requestId = randomUUID();
+  const actor = await requireStaffPermission(request.auth, 'edit_bookings', requestId);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+
+  const bookingId = String(payload.bookingId ?? '').trim();
+  const idempotencyKey = String(payload.idempotencyKey ?? '').trim().slice(0, 128);
+  const paymentChannel = String(payload.paymentChannel ?? '').trim().slice(0, 80);
+  const externalReference = String(payload.externalReference ?? '').trim().slice(0, 120);
+  const description = String(payload.description ?? '').trim().slice(0, 400);
+  const amountMinorRaw = payload.amountMinor;
+
+  if (!bookingId || !/^[a-zA-Z0-9_-]{1,128}$/.test(bookingId)) {
+    throw new HttpsError('invalid-argument', 'Valid bookingId is required.');
+  }
+  if (!idempotencyKey || idempotencyKey.length < 8) {
+    throw new HttpsError('invalid-argument', 'Valid idempotencyKey is required.');
+  }
+  if (typeof amountMinorRaw !== 'number' || !Number.isInteger(amountMinorRaw) || amountMinorRaw <= 0) {
+    throw new HttpsError('invalid-argument', 'amountMinor must be a positive integer (ETB santim).');
+  }
+  if (!paymentChannel) {
+    throw new HttpsError('invalid-argument', 'paymentChannel is required.');
+  }
+
+  const amountMinor = amountMinorRaw;
+
+  const outcome = await db.runTransaction(async (tx) => {
+    const idemSnap = await tx.get(
+      db.collection('financialLedger').where('idempotencyKey', '==', idempotencyKey).limit(1)
+    );
+    if (!idemSnap.empty) {
+      const existing = idemSnap.docs[0];
+      return { duplicate: true, entryId: existing.id, transactionReference: String(existing.data().transactionReference ?? '') };
+    }
+
+    if (externalReference.length >= 3) {
+      const dupRefSnap = await tx.get(
+        db
+          .collection('financialLedger')
+          .where('externalReference', '==', externalReference)
+          .where('status', '==', 'POSTED')
+          .limit(1)
+      );
+      if (!dupRefSnap.empty) {
+        throw new HttpsError(
+          'already-exists',
+          `Duplicate transaction reference "${externalReference}" already exists on ledger entry ${dupRefSnap.docs[0].id}.`
+        );
+      }
+    }
+
+    const bkRef = db.collection('bookings').doc(bookingId);
+    const bkSnap = await tx.get(bkRef);
+    if (!bkSnap.exists) {
+      throw new HttpsError('not-found', 'Booking not found.');
+    }
+    const bk = bkSnap.data() ?? {};
+
+    const ledgerRef = db.collection('financialLedger').doc();
+    const txReference = `LDG-${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const prevPaidMinor =
+      typeof bk.verifiedPaidMinor === 'number' && Number.isInteger(bk.verifiedPaidMinor)
+        ? bk.verifiedPaidMinor
+        : typeof bk.amountPaidETB === 'number'
+        ? Math.round(bk.amountPaidETB * 100)
+        : 0;
+    const nextPaidMinor = prevPaidMinor + amountMinor;
+    const totalMinor =
+      typeof bk.totalAmountMinor === 'number' && Number.isInteger(bk.totalAmountMinor)
+        ? bk.totalAmountMinor
+        : typeof bk.priceETB === 'number'
+        ? Math.round(bk.priceETB * 100)
+        : null;
+    const nextRemainingMinor = totalMinor !== null ? Math.max(0, totalMinor - nextPaidMinor) : null;
+    const nextPayStatus = totalMinor !== null && totalMinor > 0 && nextPaidMinor >= totalMinor ? 'PAID' : 'PARTIALLY_PAID';
+
+    tx.set(ledgerRef, {
+      transactionReference: txReference,
+      type: 'PAYMENT_RECEIVED',
+      amountMinor,
+      amount: amountMinor / 100,
+      currency: 'ETB',
+      bookingId,
+      bookingReference: String(bk.bookingReference ?? ''),
+      customerId: String(bk.customerUid ?? ''),
+      paymentChannel,
+      externalReference: externalReference || null,
+      description: description || `Verified payment for ${String(bk.bookingReference ?? bookingId)}`,
+      status: 'POSTED',
+      recordedBy: actor.uid,
+      verifiedBy: actor.uid,
+      idempotencyKey,
+      createdAt: FieldValue.serverTimestamp(),
+      verifiedAt: FieldValue.serverTimestamp(),
+    });
+
+    tx.update(bkRef, {
+      verifiedPaidMinor: nextPaidMinor,
+      amountPaidETB: nextPaidMinor / 100,
+      remainingBalanceETB: nextRemainingMinor !== null ? nextRemainingMinor / 100 : null,
+      paymentStatus: nextPayStatus,
+      financialPaymentState: nextPayStatus === 'PAID' ? 'PAID' : 'PARTIALLY_PAID',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      duplicate: false,
+      entryId: ledgerRef.id,
+      transactionReference: txReference,
+      verifiedPaidMinor: nextPaidMinor,
+      remainingMinor: nextRemainingMinor,
+      paymentStatus: nextPayStatus,
+    };
+  });
+
+  await writeAuditLog({
+    requestId,
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    action: outcome.duplicate ? 'RECORD_PAYMENT_IDEMPOTENT_REPLAY' : 'RECORD_VERIFIED_PAYMENT',
+    targetCollection: 'financialLedger',
+    targetId: outcome.entryId,
+    description: `Posted ETB ${(amountMinor / 100).toFixed(2)} via ${paymentChannel} for booking ${bookingId}.`,
+    after: outcome as Record<string, unknown>,
+    result: 'SUCCESS',
+    source: 'recordVerifiedPaymentAndLedger',
+  });
+
+  return { ok: true, ...outcome };
+});
+
+/**
+ * 18. Appends an immutable `REVERSAL` or `ADJUSTMENT` entry to `financialLedger`
+ *     without deleting or altering the original transaction history.
+ *     Restricted to `SUPER_ADMIN` / `ACCOUNTANT` / `view_financials`.
+ */
+export const createLedgerReversalOrAdjustment = onCall(async (request) => {
+  const requestId = randomUUID();
+  const actor = await requireStaffPermission(request.auth, 'manage_refunds', requestId);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+
+  const type = String(payload.type ?? '').trim();
+  const relatedEntryId = payload.relatedEntryId ? String(payload.relatedEntryId).trim() : null;
+  const amountMinor = payload.amountMinor;
+  const reason = String(payload.reason ?? '').trim().slice(0, 400);
+  const description = String(payload.description ?? '').trim().slice(0, 400);
+
+  if (type !== 'REVERSAL' && type !== 'ADJUSTMENT' && type !== 'REFUND_ISSUED' && type !== 'EXPENSE_RECORDED') {
+    throw new HttpsError('invalid-argument', 'Invalid ledger entry type.');
+  }
+  if (typeof amountMinor !== 'number' || !Number.isInteger(amountMinor) || amountMinor === 0) {
+    throw new HttpsError('invalid-argument', 'amountMinor must be a non-zero integer.');
+  }
+  if (!reason || reason.length < 4) {
+    throw new HttpsError('invalid-argument', 'An audit reason is required (min 4 characters).');
+  }
+
+  const result = await db.runTransaction(async (tx) => {
+    let relatedData: FirebaseFirestore.DocumentData | null = null;
+    if (relatedEntryId) {
+      const relRef = db.collection('financialLedger').doc(relatedEntryId);
+      const relSnap = await tx.get(relRef);
+      if (!relSnap.exists) {
+        throw new HttpsError('not-found', 'Related ledger entry not found.');
+      }
+      relatedData = relSnap.data() ?? null;
+      if (type === 'REVERSAL') {
+        tx.update(relRef, { status: 'REVERSED' });
+      }
+    }
+
+    const newRef = db.collection('financialLedger').doc();
+    const txRef = `LDG-${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const signedMinor =
+      type === 'REFUND_ISSUED' || type === 'EXPENSE_RECORDED' ? -Math.abs(amountMinor) : amountMinor;
+
+    tx.set(newRef, {
+      transactionReference: txRef,
+      type,
+      amountMinor: signedMinor,
+      amount: signedMinor / 100,
+      currency: 'ETB',
+      bookingId: relatedData?.bookingId ?? (payload.bookingId ? String(payload.bookingId) : null),
+      bookingReference: relatedData?.bookingReference ?? (payload.bookingReference ? String(payload.bookingReference) : null),
+      customerId: relatedData?.customerId ?? null,
+      paymentChannel: relatedData?.paymentChannel ?? (payload.paymentChannel ? String(payload.paymentChannel) : null),
+      description: description || `${type}: ${reason}`,
+      status: 'POSTED',
+      recordedBy: actor.uid,
+      verifiedBy: actor.uid,
+      relatedEntryId,
+      reason,
+      createdAt: FieldValue.serverTimestamp(),
+      verifiedAt: FieldValue.serverTimestamp(),
+    });
+
+    return { entryId: newRef.id, transactionReference: txRef, signedMinor };
+  });
+
+  await writeAuditLog({
+    requestId,
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    action: `LEDGER_${type}`,
+    targetCollection: 'financialLedger',
+    targetId: result.entryId,
+    description: `${type} (${reason}) referencing ${relatedEntryId ?? 'none'}.`,
+    after: result,
+    result: 'SUCCESS',
+    source: 'createLedgerReversalOrAdjustment',
+  });
+
+  return { ok: true, ...result };
+});
+
+/**
+ * 19. Atomically confirms a payment-pending booking ONLY after checking that verified
+ *     payment exists and the requested service capacity slot is still free.
+ */
+export const confirmPaymentFirstBooking = onCall(async (request) => {
+  const requestId = randomUUID();
+  const actor = await requireStaffPermission(request.auth, 'edit_bookings', requestId);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const bookingId = String(payload.bookingId ?? '').trim();
+
+  if (!bookingId || !/^[a-zA-Z0-9_-]{1,128}$/.test(bookingId)) {
+    throw new HttpsError('invalid-argument', 'Valid bookingId is required.');
+  }
+
+  const outcome = await db.runTransaction(async (tx) => {
+    const bkRef = db.collection('bookings').doc(bookingId);
+    const bkSnap = await tx.get(bkRef);
+    if (!bkSnap.exists) {
+      throw new HttpsError('not-found', 'Booking not found.');
+    }
+    const bk = bkSnap.data() ?? {};
+    const verifiedPaidMinor = typeof bk.verifiedPaidMinor === 'number' ? bk.verifiedPaidMinor : 0;
+    if (verifiedPaidMinor <= 0) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Cannot confirm appointment before at least one verified payment is recorded.'
+      );
+    }
+
+    const bookingDate = String(bk.bookingDate ?? '');
+    const startTime = String(bk.startTime ?? '');
+    const endTime = String(bk.endTime ?? '');
+    const sameDaySnap = await tx.get(
+      db.collection('bookings').where('bookingDate', '==', bookingDate)
+    );
+    const activeOthers = sameDaySnap.docs
+      .filter((d) => d.id !== bookingId)
+      .map((d) => d.data())
+      .filter((d) => ['CONFIRMED', 'CHECKED_IN', 'IN_SERVICE'].includes(String(d.bookingStatus ?? '')));
+
+    const unitIds: string[] = Array.isArray(bk.assignedUnitIds) ? bk.assignedUnitIds.map(String) : [];
+    for (const uid of unitIds) {
+      const clash = activeOthers.some(
+        (o) =>
+          Array.isArray(o.assignedUnitIds) &&
+          o.assignedUnitIds.includes(uid) &&
+          windowsOverlap(startTime, endTime, String(o.startTime ?? ''), String(o.endTime ?? ''))
+      );
+      if (clash) {
+        throw new HttpsError(
+          'failed-precondition',
+          `Assigned unit ${uid} is no longer available at ${startTime}. Arrange an alternative slot without losing the recorded payment.`
+        );
+      }
+    }
+
+    tx.update(bkRef, {
+      bookingStatus: 'CONFIRMED',
+      requestStatus: 'CONFIRMED',
+      confirmedAt: new Date().toISOString(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return { bookingId, bookingReference: String(bk.bookingReference ?? '') };
+  });
+
+  await writeAuditLog({
+    requestId,
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    action: 'CONFIRM_PAYMENT_FIRST_BOOKING',
+    targetCollection: 'bookings',
+    targetId: bookingId,
+    description: `Confirmed ${outcome.bookingReference} after payment verification and capacity recheck.`,
+    result: 'SUCCESS',
+    source: 'confirmPaymentFirstBooking',
+  });
+
+  return { ok: true, ...outcome };
+});
+
+/**
+ * 20. Atomically reschedules a booking to a new date/24H interval while preserving
+ *     all verified payment records and recording full audit history.
+ */
+export const rescheduleBookingAtomic = onCall(async (request) => {
+  const requestId = randomUUID();
+  const actor = await requireStaffPermission(request.auth, 'edit_bookings', requestId);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+
+  const bookingId = String(payload.bookingId ?? '').trim();
+  const nextDate = String(payload.nextDate ?? '').trim();
+  const nextStartTime = String(payload.nextStartTime ?? '').trim();
+  const nextEndTime = String(payload.nextEndTime ?? '').trim();
+  const nextEndDateRaw = payload.nextEndDate ? String(payload.nextEndDate).trim() : '';
+  const nextEndDate = /^\d{4}-\d{2}-\d{2}$/.test(nextEndDateRaw) ? nextEndDateRaw : null;
+  const reason = String(payload.reason ?? '').trim().slice(0, 300);
+
+  if (!bookingId || !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+    throw new HttpsError('invalid-argument', 'Valid bookingId and YYYY-MM-DD nextDate are required.');
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(nextStartTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(nextEndTime)) {
+    throw new HttpsError('invalid-argument', 'Strict 24-hour HH:mm times are required.');
+  }
+
+  const outcome = await db.runTransaction(async (tx) => {
+    const bkRef = db.collection('bookings').doc(bookingId);
+    const bkSnap = await tx.get(bkRef);
+    if (!bkSnap.exists) {
+      throw new HttpsError('not-found', 'Booking not found.');
+    }
+    const bk = bkSnap.data() ?? {};
+    const prevDate = String(bk.bookingDate ?? '');
+    const prevStart = String(bk.startTime ?? '');
+    const prevEnd = String(bk.endTime ?? '');
+
+    const sameDaySnap = await tx.get(
+      db.collection('bookings').where('bookingDate', '==', nextDate)
+    );
+    const unitIds: string[] = Array.isArray(bk.assignedUnitIds) ? bk.assignedUnitIds.map(String) : [];
+    const activeOthers = sameDaySnap.docs
+      .filter((d) => d.id !== bookingId)
+      .map((d) => d.data())
+      .filter((d) => ['CONFIRMED', 'CHECKED_IN', 'IN_SERVICE'].includes(String(d.bookingStatus ?? '')));
+
+    for (const uid of unitIds) {
+      const clash = activeOthers.some(
+        (o) =>
+          Array.isArray(o.assignedUnitIds) &&
+          o.assignedUnitIds.includes(uid) &&
+          windowsOverlap(nextStartTime, nextEndTime, String(o.startTime ?? ''), String(o.endTime ?? ''))
+      );
+      if (clash) {
+        throw new HttpsError('failed-precondition', `Unit ${uid} has a conflicting appointment at ${nextStartTime}.`);
+      }
+    }
+
+    const prevHistory = Array.isArray(bk.rescheduleHistory) ? bk.rescheduleHistory.slice(0, 29) : [];
+    const entry = {
+      id: `rsch-${Date.now()}`,
+      fromDate: prevDate,
+      fromStartTime: prevStart,
+      fromEndTime: prevEnd,
+      toDate: nextDate,
+      toStartTime: nextStartTime,
+      toEndTime: nextEndTime,
+      toEndDate: nextEndDate ?? undefined,
+      reason: reason || undefined,
+      actor: actor.uid,
+      role: actor.role,
+      at: new Date().toISOString(),
+    };
+
+    tx.update(bkRef, {
+      bookingDate: nextDate,
+      endDate: nextEndDate,
+      startTime: nextStartTime,
+      endTime: nextEndTime,
+      rescheduleHistory: [entry, ...prevHistory],
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      bookingId,
+      bookingReference: String(bk.bookingReference ?? ''),
+      from: `${prevDate} ${prevStart}–${prevEnd}`,
+      to: `${nextDate} ${nextStartTime}–${nextEndTime}${nextEndDate ? ` (+1d ${nextEndDate})` : ''}`,
+    };
+  });
+
+  await writeAuditLog({
+    requestId,
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    action: 'RESCHEDULE_BOOKING_ATOMIC',
+    targetCollection: 'bookings',
+    targetId: bookingId,
+    description: `Moved ${outcome.bookingReference} from ${outcome.from} to ${outcome.to}. Verified payments preserved.`,
+    result: 'SUCCESS',
+    source: 'rescheduleBookingAtomic',
+  });
+
+  return { ok: true, ...outcome };
+});
+
+/**
+ * 21. Phase 3 Canonical Operator-Free Atomic Capacity Booking Callable.
+ *     - Supports 24/7 operation & overnight intervals crossing midnight.
+ *     - Enforces service capacity limits inside a Firestore transaction (prevents double-booking).
+ *     - Recalculates totals exclusively from configured Firestore `services` prices in integer santim.
+ *     - Supports idempotencyKey replay protection.
+ *     - Always saves telephone bookings as PAYMENT_PENDING (never confirmed without verified payment).
+ */
+export const createCapacityBookingAtomic = onCall(async (request) => {
+  const requestId = randomUUID();
+  const actor = await requireStaffPermission(request.auth, 'create_bookings', requestId);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+
+  const idempotencyKey = String(payload.idempotencyKey ?? '').trim().slice(0, 128);
+  const bookingSourceRaw = String(payload.bookingSource ?? 'TELEPHONE').toUpperCase();
+  const bookingSource = bookingSourceRaw === 'WALK_IN' ? 'WALK_IN' : 'TELEPHONE';
+  const customerName = String(payload.customerName ?? '').trim().slice(0, 120);
+  const customerPhone = String(payload.customerPhone ?? '').trim().slice(0, 32);
+  const alternativePhone = payload.alternativePhone ? String(payload.alternativePhone).trim().slice(0, 32) : '';
+  const bookingDate = String(payload.bookingDate ?? '').trim();
+  const startTime = String(payload.startTime ?? '').trim();
+  const notes = String(payload.notes ?? '').trim().slice(0, 600);
+  const rawParticipants = Array.isArray(payload.participants) ? payload.participants : [];
+
+  if (!idempotencyKey || idempotencyKey.length < 8) {
+    throw new HttpsError('invalid-argument', 'A valid idempotencyKey is required.');
+  }
+  if (!customerName || customerPhone.length < 7) {
+    throw new HttpsError('invalid-argument', 'Customer name and valid phone number are required.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
+    throw new HttpsError('invalid-argument', 'Valid YYYY-MM-DD date and strict 24H HH:mm startTime are required.');
+  }
+  if (rawParticipants.length < 1 || rawParticipants.length > 12) {
+    throw new HttpsError('invalid-argument', 'Booking must contain between 1 and 12 participants.');
+  }
+
+  const outcome = await db.runTransaction(async (tx) => {
+    // Idempotency replay protection
+    const existingSnap = await tx.get(
+      db.collection('bookings').where('idempotencyKey', '==', idempotencyKey).limit(1)
+    );
+    if (!existingSnap.empty) {
+      const docSnap = existingSnap.docs[0];
+      return {
+        duplicate: true,
+        bookingId: docSnap.id,
+        bookingReference: String(docSnap.data().bookingReference ?? ''),
+        bookingStatus: String(docSnap.data().bookingStatus ?? 'PAYMENT_PENDING'),
+      };
+    }
+
+    const svcCache = new Map<string, FirebaseFirestore.DocumentData>();
+    const capCache = new Map<string, number>();
+
+    let maxDurationMin = 60;
+    let allPriced = true;
+    let totalMinor = 0;
+
+    const preparedItems: Array<{
+      participantId: string;
+      fullName: string;
+      phone?: string;
+      serviceId: string;
+      serviceName: string;
+      durationMinutes: number;
+      priceETB: number | null;
+    }> = [];
+
+    for (let i = 0; i < rawParticipants.length; i++) {
+      const raw = (rawParticipants[i] ?? {}) as Record<string, unknown>;
+      const serviceId = String(raw.serviceId ?? '').trim();
+      if (!serviceId || !/^[a-zA-Z0-9_-]{1,128}$/.test(serviceId)) {
+        throw new HttpsError('invalid-argument', `Invalid serviceId for participant ${i + 1}.`);
+      }
+      if (!svcCache.has(serviceId)) {
+        const sSnap = await tx.get(db.collection('services').doc(serviceId));
+        if (!sSnap.exists || sSnap.data()?.active === false) {
+          throw new HttpsError('failed-precondition', `Service "${serviceId}" is unavailable.`);
+        }
+        svcCache.set(serviceId, sSnap.data() ?? {});
+      }
+      if (!capCache.has(serviceId)) {
+        const cSnap = await tx.get(db.collection('serviceCapacities').doc(serviceId));
+        const configured = cSnap.exists ? Number(cSnap.data()?.activeUnits ?? 1) : 1;
+        capCache.set(serviceId, Math.max(1, Number.isFinite(configured) ? Math.floor(configured) : 1));
+      }
+
+      const svc = svcCache.get(serviceId)!;
+      const duration =
+        typeof svc.durationMinutes === 'number' && svc.durationMinutes > 0
+          ? Math.floor(svc.durationMinutes)
+          : 60;
+      const priceETB = typeof svc.priceETB === 'number' && svc.priceETB >= 0 ? svc.priceETB : null;
+      if (priceETB !== null) {
+        totalMinor += Math.round(priceETB * 100);
+      } else {
+        allPriced = false;
+      }
+      if (duration > maxDurationMin) maxDurationMin = duration;
+
+      preparedItems.push({
+        participantId: `p-${i + 1}`,
+        fullName: String(raw.fullName ?? (i === 0 ? customerName : `Guest ${i + 1}`)).trim().slice(0, 120),
+        phone: raw.phone ? String(raw.phone).trim().slice(0, 32) : undefined,
+        serviceId,
+        serviceName: String(svc.name ?? serviceId),
+        durationMinutes: duration,
+        priceETB,
+      });
+    }
+
+    const [sh, sm] = startTime.split(':').map(Number);
+    const endTotal = sh * 60 + sm + maxDurationMin;
+    const wrapsMidnight = endTotal >= 1440;
+    const endDateObj = new Date(`${bookingDate}T00:00:00Z`);
+    if (wrapsMidnight) endDateObj.setUTCDate(endDateObj.getUTCDate() + 1);
+    const endDate = endDateObj.toISOString().slice(0, 10);
+    const endMod = endTotal % 1440;
+    const endTime = `${String(Math.floor(endMod / 60)).padStart(2, '0')}:${String(endMod % 60).padStart(2, '0')}`;
+
+    // Query same-day active bookings inside the transaction to prevent race conditions
+    const daySnap = await tx.get(
+      db.collection('bookings').where('bookingDate', '==', bookingDate)
+    );
+    const occupiedUnits = new Set<string>();
+    for (const docSnap of daySnap.docs) {
+      const b = docSnap.data();
+      const status = String(b.bookingStatus ?? '').toUpperCase();
+      if (!['CONFIRMED', 'CHECKED_IN', 'IN_SERVICE'].includes(status)) continue;
+      if (windowsOverlap(startTime, endTime, String(b.startTime ?? ''), String(b.endTime ?? ''))) {
+        const units = Array.isArray(b.assignedUnitIds) ? b.assignedUnitIds.map(String) : [];
+        units.forEach((u) => occupiedUnits.add(u));
+      }
+    }
+
+    const assignedUnitIds: string[] = [];
+    const participantsOut = preparedItems.map((item) => {
+      const maxCap = capCache.get(item.serviceId) ?? 1;
+      let chosenUnit: string | null = null;
+      for (let slot = 1; slot <= maxCap; slot++) {
+        const candidate = `${item.serviceId}#${slot}`;
+        if (!occupiedUnits.has(candidate)) {
+          chosenUnit = candidate;
+          occupiedUnits.add(candidate);
+          break;
+        }
+      }
+      if (!chosenUnit) {
+        throw new HttpsError(
+          'failed-precondition',
+          `No available capacity for "${item.serviceName}" on ${bookingDate} at ${startTime}. Choose another time.`
+        );
+      }
+      assignedUnitIds.push(chosenUnit);
+      return {
+        ...item,
+        assignedOperatorId: null,
+        assignedOperatorName: null,
+        assignedResourceIds: [chosenUnit],
+        capacityUnitId: chosenUnit,
+        participantStatus: 'PENDING',
+      };
+    });
+
+    const bookingRef = db.collection('bookings').doc();
+    const reference = `BAB-${randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    const totalAmountMinor = allPriced ? totalMinor : null;
+    const totalETB = totalAmountMinor !== null ? totalAmountMinor / 100 : null;
+
+    tx.set(bookingRef, {
+      bookingReference: reference,
+      customerUid: actor.uid,
+      customerNameSnapshot: customerName,
+      customerPhoneSnapshot: customerPhone,
+      alternativePhone: alternativePhone || null,
+      serviceIds: Array.from(new Set(preparedItems.map((p) => p.serviceId))),
+      serviceNameSnapshots: Array.from(new Set(preparedItems.map((p) => p.serviceName))),
+      bookingDate,
+      endDate: wrapsMidnight ? endDate : null,
+      startTime,
+      endTime,
+      assignedStaffUids: [],
+      resourceIds: assignedUnitIds,
+      assignedUnitIds,
+      capacityUnitLabel: assignedUnitIds.join(', '),
+      bookingSource,
+      bookingStatus: 'PAYMENT_PENDING',
+      requestStatus: 'PAYMENT_PENDING',
+      financialPaymentState: 'NOT_PAID',
+      paymentStatus: 'PENDING',
+      totalAmountMinor,
+      verifiedPaidMinor: 0,
+      priceETB: totalETB,
+      amountPaidETB: 0,
+      remainingBalanceETB: totalETB,
+      customerNotes: notes,
+      internalNotes: '',
+      isGroupBooking: participantsOut.length > 1,
+      bookingAudience: participantsOut.length > 1 ? 'ME_AND_ANOTHER' : 'JUST_ME',
+      participantCount: participantsOut.length,
+      participants: participantsOut,
+      idempotencyKey,
+      createdByUid: actor.uid,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      duplicate: false,
+      bookingId: bookingRef.id,
+      bookingReference: reference,
+      bookingStatus: 'PAYMENT_PENDING',
+      assignedUnitIds,
+      totalAmountMinor,
+    };
+  });
+
+  await writeAuditLog({
+    requestId,
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    action: outcome.duplicate ? 'CREATE_CAPACITY_BOOKING_REPLAY' : 'CREATE_CAPACITY_BOOKING_ATOMIC',
+    targetCollection: 'bookings',
+    targetId: outcome.bookingId,
+    description: `${bookingSource} capacity request ${outcome.bookingReference} (${rawParticipants.length} guest(s)) for ${bookingDate} ${startTime}.`,
+    result: 'SUCCESS',
+    source: 'createCapacityBookingAtomic',
+  });
+
+  return { ok: true, ...outcome };
+});
+
+

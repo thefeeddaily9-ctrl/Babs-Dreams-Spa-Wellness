@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bab's Dreams">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2A5037" />
+      <stop offset="55%" stop-color="#203D2A" />
+      <stop offset="100%" stop-color="#14281B" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2D791" />
+      <stop offset="50%" stop-color="#D5AA55" />
+      <stop offset="100%" stop-color="#A8794F" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="176" fill="none" stroke="url(#gold)" stroke-width="5" opacity="0.65" />
+  <circle cx="256" cy="256" r="154" fill="none" stroke="url(#gold)" stroke-width="2" opacity="0.3" />
+  <path d="M256 124c28 38 44 76 44 114 0 26-10 48-26 64 16-4 32-16 44-34-2 46-32 82-62 94-30-12-60-48-62-94 12 18 28 30 44 34-16-16-26-38-26-64 0-38 16-76 44-114z" fill="url(#gold)" />
+  <text x="256" y="424" text-anchor="middle" font-family="Georgia, serif" font-size="42" letter-spacing="6" fill="#F5F1E7" opacity="0.95">BD</text>
+</svg>

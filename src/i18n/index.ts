@@ -1,9 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from '@/src/locales/en.json';
-import am from '@/src/locales/am.json';
-import fr from '@/src/locales/fr.json';
-import ar from '@/src/locales/ar.json';
 
 export type SupportedLang = 'en' | 'am' | 'fr' | 'ar';
 
@@ -22,6 +19,25 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 ];
 
 const STORAGE_KEY = 'aura_lang';
+
+const loadedLanguages = new Set<SupportedLang>(['en']);
+
+const LOCALE_LOADERS: Record<Exclude<SupportedLang, 'en'>, () => Promise<{ default: Record<string, unknown> }>> = {
+  am: () => import('@/src/locales/am.json'),
+  fr: () => import('@/src/locales/fr.json'),
+  ar: () => import('@/src/locales/ar.json'),
+};
+
+async function ensureLanguageLoaded(lang: SupportedLang): Promise<void> {
+  if (lang === 'en' || loadedLanguages.has(lang)) return;
+  try {
+    const mod = await LOCALE_LOADERS[lang]();
+    i18n.addResourceBundle(lang, 'translation', mod.default, true, true);
+    loadedLanguages.add(lang);
+  } catch {
+    // Fallback to English bundle gracefully if chunk fetch fails offline
+  }
+}
 
 function getInitialLanguage(): SupportedLang {
   try {
@@ -44,11 +60,8 @@ const initialLng = typeof window !== 'undefined' ? getInitialLanguage() : 'en';
 i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
-    am: { translation: am },
-    fr: { translation: fr },
-    ar: { translation: ar },
   },
-  lng: initialLng,
+  lng: 'en',
   fallbackLng: 'en',
   interpolation: {
     escapeValue: false,
@@ -57,15 +70,26 @@ i18n.use(initReactI18next).init({
 
 if (typeof window !== 'undefined') {
   applyDocumentDirection(initialLng);
+  if (initialLng !== 'en') {
+    void ensureLanguageLoaded(initialLng).then(() => {
+      void i18n.changeLanguage(initialLng);
+    });
+  }
 }
 
 export function changeAuraLanguage(lang: SupportedLang): void {
-  i18n.changeLanguage(lang);
   applyDocumentDirection(lang);
   try {
     window.localStorage.setItem(STORAGE_KEY, lang);
   } catch {
     // ignore storage restriction
+  }
+  if (loadedLanguages.has(lang)) {
+    void i18n.changeLanguage(lang);
+  } else {
+    void ensureLanguageLoaded(lang).then(() => {
+      void i18n.changeLanguage(lang);
+    });
   }
 }
 

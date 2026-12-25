@@ -42,76 +42,191 @@ import type {
 } from '@/src/types';
 
 export const AdminServicesPage: React.FC = () => {
-  const { services, updateService } = useAura();
+  const { services, serviceCapacities, updateService, pushToast } = useAura();
   const { t } = useTranslation();
   const [editing, setEditing] = useState<SpaService | null>(null);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-start">
       <PageHeader
-        title={t('navigation.services')}
-        subtitle="Dynamic configuration ready for Phase 2 database records."
+        title={t('navigation.services', 'Services')}
+        subtitle="Manage all 11 Bab's Dreams services, ETB prices, durations, categories, and VIP separation."
       />
-      <SampleDataNotice text="Unconfirmed prices, durations, and deposit percentages remain editable placeholders." />
+      <SampleDataNotice text="Unconfirmed prices and durations remain null/TBD until verified by Bab's Dreams management. Never invent pricing." />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {services.map((s) => (
-          <div key={s.id} className="glass-light rounded-2xl p-5 flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[11px] uppercase tracking-wider text-[#777B73]">{s.category}</p>
-              <h3 className="font-serif text-2xl text-[#203D2A]">{s.name}</h3>
-              <p className="text-xs text-[#777B73]">
-                {s.priceLabel} · {s.durationLabel}
-              </p>
-              <p className="text-[11px] text-[#777B73]">
-                {s.active ? 'Active' : 'Inactive'} · Online Booking: {s.onlineBookingEnabled ? 'Enabled' : 'Disabled'}
-              </p>
+        {services.map((s) => {
+          const cap = serviceCapacities.find((c) => c.serviceId === s.id);
+          return (
+            <div key={s.id} className="glass-light rounded-2xl p-5 flex items-start justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] uppercase tracking-wider text-[#777B73]">{s.category}</p>
+                  {s.isVip && (
+                    <span className="rounded bg-[#FEF3D9] border border-[#C99B3B]/50 px-1.5 py-0.5 text-[10px] font-semibold text-[#7A530B]">
+                      VIP Separate Pool
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-serif text-2xl text-[#203D2A]">{s.name}</h3>
+                <p className="text-xs text-[#777B73]">
+                  <span className="font-mono">{s.priceLabel}</span> ·{' '}
+                  <span className="font-mono">{s.durationLabel}</span>
+                  {cap ? ` · ${cap.totalUnits} unit${cap.totalUnits === 1 ? '' : 's'}` : ''}
+                </p>
+                <p className="text-[11px] text-[#777B73]">
+                  {s.active ? 'Active' : 'Inactive'} · Booking: {s.onlineBookingEnabled ? 'Enabled' : 'Disabled'}
+                  {s.allowGroupBooking === false ? ' · Single only' : ' · Group allowed'}
+                </p>
+              </div>
+              <AuraButton variant="secondary" size="sm" onClick={() => setEditing({ ...s })}>
+                {t('common.edit', 'Edit')}
+              </AuraButton>
             </div>
-            <AuraButton variant="secondary" size="sm" onClick={() => setEditing({ ...s })}>
-              {t('common.edit')}
-            </AuraButton>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={`${t('common.edit')} ${editing?.name ?? ''}`} subtitle="Changes update the Phase 1 preview immediately.">
+      <Modal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`${t('common.edit', 'Edit')} ${editing?.name ?? ''}`}
+        subtitle="Changes sync immediately to booking validation, calendar, and reception availability."
+      >
         {editing && (
           <div className="space-y-4">
             <FormField label="Service Name">
-              <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputClassName} />
+              <input
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                className={inputClassName}
+              />
+            </FormField>
+            <FormField label="Category">
+              <select
+                value={editing.category}
+                onChange={(e) => setEditing({ ...editing, category: e.target.value as ServiceCategory })}
+                className={inputClassName}
+              >
+                <option value="Massage">Massage</option>
+                <option value="Bath & Thermal">Bath & Thermal</option>
+                <option value="Hands & Feet">Hands & Feet</option>
+                <option value="Grooming">Grooming</option>
+              </select>
+            </FormField>
+            <FormField label="Short Description">
+              <textarea
+                rows={2}
+                value={editing.shortDescription}
+                onChange={(e) => setEditing({ ...editing, shortDescription: e.target.value })}
+                className={inputClassName}
+              />
             </FormField>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <FormField label="Price Label (Placeholder)">
-                <input value={editing.priceLabel} onChange={(e) => setEditing({ ...editing, priceLabel: e.target.value })} className={inputClassName} />
+              <FormField label="Price (ETB numeric, leave blank for TBD)">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editing.priceAmount ?? ''}
+                  placeholder="TBD"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    const num = val ? Number(val) : null;
+                    setEditing({
+                      ...editing,
+                      priceAmount: num !== null && !Number.isNaN(num) ? num : null,
+                      priceLabel:
+                        num !== null && !Number.isNaN(num)
+                          ? `ETB ${num.toLocaleString('en-US')}`
+                          : 'Price TBD',
+                    });
+                  }}
+                  className={`${inputClassName} font-mono`}
+                />
               </FormField>
-              <FormField label="Duration Label (Placeholder)">
-                <input value={editing.durationLabel} onChange={(e) => setEditing({ ...editing, durationLabel: e.target.value })} className={inputClassName} />
+              <FormField label="Duration (minutes, leave blank for TBD)">
+                <input
+                  type="number"
+                  min="15"
+                  step="15"
+                  value={editing.durationMinutes ?? ''}
+                  placeholder="60m default block"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    const num = val ? Number(val) : null;
+                    setEditing({
+                      ...editing,
+                      durationMinutes: num !== null && !Number.isNaN(num) ? num : null,
+                      durationLabel:
+                        num !== null && !Number.isNaN(num)
+                          ? `${num} min`
+                          : 'Duration TBD',
+                    });
+                  }}
+                  className={`${inputClassName} font-mono`}
+                />
               </FormField>
             </div>
-            <FormField label={t('services.assignedSpace')}>
-              <input value={editing.requiredResourceType} onChange={(e) => setEditing({ ...editing, requiredResourceType: e.target.value })} className={inputClassName} />
+            <FormField label={t('services.assignedSpace', 'Room / Station Label')}>
+              <input
+                value={editing.requiredResourceType}
+                onChange={(e) => setEditing({ ...editing, requiredResourceType: e.target.value })}
+                className={inputClassName}
+              />
             </FormField>
-            <div className="flex flex-wrap items-center gap-6 text-xs text-[#292E29]">
+            <div className="flex flex-wrap items-center gap-5 text-xs text-[#292E29]">
               <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} className="accent-[#65A84F]" />
-                Active in Catalogue
+                <input
+                  type="checkbox"
+                  checked={editing.active}
+                  onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
+                  className="accent-[#65A84F]"
+                />
+                Active
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={editing.onlineBookingEnabled} onChange={(e) => setEditing({ ...editing, onlineBookingEnabled: e.target.checked })} className="accent-[#65A84F]" />
-                Online Booking Enabled
+                <input
+                  type="checkbox"
+                  checked={editing.onlineBookingEnabled}
+                  onChange={(e) => setEditing({ ...editing, onlineBookingEnabled: e.target.checked })}
+                  className="accent-[#65A84F]"
+                />
+                Booking Enabled
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editing.isVip)}
+                  onChange={(e) => setEditing({ ...editing, isVip: e.target.checked })}
+                  className="accent-[#C99B3B]"
+                />
+                VIP Separate Room/Station
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.allowGroupBooking !== false}
+                  onChange={(e) => setEditing({ ...editing, allowGroupBooking: e.target.checked })}
+                  className="accent-[#65A84F]"
+                />
+                Allow Group Bookings
               </label>
             </div>
             <div className="pt-3 flex justify-end gap-2">
-              <AuraButton variant="secondary" size="sm" onClick={() => setEditing(null)}>{t('common.cancel')}</AuraButton>
+              <AuraButton variant="secondary" size="sm" onClick={() => setEditing(null)}>
+                {t('common.cancel', 'Cancel')}
+              </AuraButton>
               <AuraButton
                 variant="primary"
                 size="sm"
                 onClick={() => {
                   updateService(editing);
+                  pushToast('Service updated', editing.name, 'success');
                   setEditing(null);
                 }}
               >
-                {t('common.save')}
+                {t('common.save', 'Save')}
               </AuraButton>
             </div>
           </div>
@@ -122,88 +237,204 @@ export const AdminServicesPage: React.FC = () => {
 };
 
 export const AdminResourcesPage: React.FC = () => {
-  const { resources, addResource, toggleResourceStatus } = useAura();
+  const { serviceCapacities, updateServiceCapacity, services, pushToast } = useAura();
+  const { identity, effectiveRole } = useAuth();
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState('Massage');
-  const [capacityLabel, setCapacityLabel] = useState('Quantity to be confirmed');
+  const [editingCapId, setEditingCapId] = useState<string | null>(null);
+  const [totalUnitsDraft, setTotalUnitsDraft] = useState(1);
+  const [labelsDraft, setLabelsDraft] = useState('');
+  const [blockedDraft, setBlockedDraft] = useState<number[]>([]);
+  const [activeDraft, setActiveDraft] = useState(true);
+  const [notesDraft, setNotesDraft] = useState('');
+
+  const actorName = identity?.displayName || 'Super Admin';
+  const actorRole = effectiveRole || 'SUPER_ADMIN';
+
+  const editingCap = editingCapId
+    ? serviceCapacities.find((c) => c.serviceId === editingCapId) ?? null
+    : null;
+
+  const openEditor = (cap: (typeof serviceCapacities)[number]) => {
+    setEditingCapId(cap.serviceId);
+    setTotalUnitsDraft(cap.totalUnits);
+    setLabelsDraft((cap.unitLabels ?? []).join('\n'));
+    setBlockedDraft(cap.blockedUnitIndices ?? []);
+    setActiveDraft(cap.active);
+    setNotesDraft(cap.notes ?? '');
+  };
+
+  const handleSave = () => {
+    if (!editingCap) return;
+    const clampedUnits = Math.max(1, Math.min(50, Math.floor(totalUnitsDraft || 1)));
+    const rawLabels = labelsDraft
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const normalizedLabels = Array.from({ length: clampedUnits }, (_, idx) => {
+      return rawLabels[idx] || `${editingCap.displayName} ${idx + 1}`;
+    });
+    const cleanBlocked = blockedDraft.filter((i) => i >= 0 && i < clampedUnits);
+
+    updateServiceCapacity(
+      {
+        ...editingCap,
+        totalUnits: clampedUnits,
+        unitLabels: normalizedLabels,
+        blockedUnitIndices: cleanBlocked,
+        active: activeDraft,
+        notes: notesDraft.trim() || undefined,
+      },
+      actorName,
+      actorRole
+    );
+    pushToast('Capacity updated', `${editingCap.displayName}: ${clampedUnits} unit(s)`, 'success');
+    setEditingCapId(null);
+  };
+
+  const totalConfigured = serviceCapacities.reduce((sum, c) => sum + (c.active ? c.totalUnits : 0), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-start">
       <PageHeader
-        title={t('admin.resourcesTitle')}
-        subtitle="Configurable rooms, chambers, stations, and chairs — no capacities are invented."
-        action={
-          <AuraButton variant="primary" size="sm" onClick={() => setOpen(true)}>
-            <Plus className="h-3.5 w-3.5" /> {t('admin.addResource')}
-          </AuraButton>
-        }
+        title="Service Capacities & Room Pools"
+        subtitle={`Configure exact concurrent room/station quantities across all 11 Bab's Dreams services (${totalConfigured} total active units). VIP pools stay strictly separate.`}
       />
-      <SampleDataNotice text="Actual room quantities and thermal capacities will be supplied by AURA management prior to Phase 2." />
 
-      <div className="glass-light rounded-2xl overflow-x-auto aura-scrollbar">
-        <table className="w-full text-start text-sm min-w-[680px]">
+      <div className="glass-light rounded-2xl overflow-x-auto">
+        <table className="w-full text-start text-sm min-w-[760px]">
           <thead className="bg-[#F5F1E7] text-[11px] font-semibold uppercase tracking-wider text-[#777B73] border-b border-[#E8E5DA]">
             <tr>
-              <th className="px-4 py-3 text-start">{t('navigation.resources')}</th>
-              <th className="px-4 py-3 text-start">Category</th>
-              <th className="px-4 py-3 text-start">Quantity / Capacity</th>
-              <th className="px-4 py-3 text-start">{t('payments.status')}</th>
+              <th className="px-4 py-3 text-start">Service Pool</th>
+              <th className="px-4 py-3 text-start">Total Units</th>
+              <th className="px-4 py-3 text-start">Blocked</th>
+              <th className="px-4 py-3 text-start">Room / Station Labels</th>
+              <th className="px-4 py-3 text-start">Status</th>
               <th className="px-4 py-3 text-end">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E8E5DA]">
-            {resources.map((r) => (
-              <tr key={r.id}>
-                <td className="px-4 py-3 font-medium text-[#292E29]">{r.name}</td>
-                <td className="px-4 py-3 text-xs text-[#777B73]">{r.category}</td>
-                <td className="px-4 py-3 text-xs text-[#A8794F]">{r.capacityLabel}</td>
-                <td className="px-4 py-3 text-xs">{r.status}</td>
-                <td className="px-4 py-3 text-end">
-                  <AuraButton variant="ghost" size="sm" onClick={() => toggleResourceStatus(r.id)}>
-                    {r.status === 'Active' ? 'Deactivate' : 'Activate'}
-                  </AuraButton>
-                </td>
-              </tr>
-            ))}
+            {serviceCapacities.map((cap) => {
+              const svc = services.find((s) => s.id === cap.serviceId);
+              const blockedCount = cap.blockedUnitIndices?.length ?? 0;
+              return (
+                <tr key={cap.serviceId} className="hover:bg-white/60">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#203D2A]">{cap.displayName}</span>
+                      {svc?.isVip && (
+                        <span className="rounded bg-[#FEF3D9] border border-[#C99B3B]/50 px-1.5 py-0.5 text-[10px] font-semibold text-[#7A530B]">
+                          VIP
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#777B73] font-mono">{cap.serviceId}</p>
+                  </td>
+                  <td className="px-4 py-3 font-mono font-semibold text-[#315B36] tabular-nums">
+                    {cap.totalUnits}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-[#777B73] tabular-nums">
+                    {blockedCount}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-[#5C615B] max-w-xs truncate">
+                    {(cap.unitLabels ?? []).join(', ')}
+                  </td>
+                  <td className="px-4 py-3 text-xs font-semibold">
+                    {cap.active ? (
+                      <span className="text-[#315B36]">Active</span>
+                    ) : (
+                      <span className="text-[#8C2F26]">Inactive</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-end">
+                    <AuraButton variant="secondary" size="sm" onClick={() => openEditor(cap)}>
+                      Configure
+                    </AuraButton>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={t('admin.addResource')}>
-        <div className="space-y-4">
-          <FormField label="Resource Name" required>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Relaxation Suite" className={inputClassName} />
-          </FormField>
-          <FormField label="Category">
-            <input value={category} onChange={(e) => setCategory(e.target.value)} className={inputClassName} />
-          </FormField>
-          <FormField label="Capacity Label">
-            <input value={capacityLabel} onChange={(e) => setCapacityLabel(e.target.value)} className={inputClassName} />
-          </FormField>
-          <div className="flex justify-end gap-2 pt-2">
-            <AuraButton variant="secondary" size="sm" onClick={() => setOpen(false)}>{t('common.cancel')}</AuraButton>
-            <AuraButton
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                if (!name.trim()) return;
-                addResource({
-                  name: name.trim(),
-                  category,
-                  capacityLabel,
-                  status: 'Configuration Pending',
-                  notes: 'Added in Phase 1 demo.',
-                });
-                setName('');
-                setOpen(false);
-              }}
-            >
-              {t('admin.addResource')}
-            </AuraButton>
+      <Modal
+        open={Boolean(editingCap)}
+        onClose={() => setEditingCapId(null)}
+        title={`Configure ${editingCap?.displayName ?? ''}`}
+        subtitle="Changes immediately govern 24/7 availability, group booking limits, and reschedule validation."
+      >
+        {editingCap && (
+          <div className="space-y-4">
+            <FormField label="Total Concurrent Rooms / Stations">
+              <input
+                type="number"
+                min="1"
+                max="50"
+                value={totalUnitsDraft}
+                onChange={(e) => setTotalUnitsDraft(Number(e.target.value))}
+                className={`${inputClassName} font-mono`}
+              />
+            </FormField>
+            <FormField label="Unit Labels (one per line)">
+              <textarea
+                rows={Math.min(8, Math.max(3, totalUnitsDraft))}
+                value={labelsDraft}
+                onChange={(e) => setLabelsDraft(e.target.value)}
+                className={`${inputClassName} font-mono text-xs`}
+              />
+            </FormField>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-[#203D2A]">Block Specific Units (maintenance)</p>
+              <div className="flex flex-wrap gap-2">
+                {Array.from({ length: Math.max(1, Math.min(20, totalUnitsDraft)) }, (_, idx) => {
+                  const isBlocked = blockedDraft.includes(idx);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        setBlockedDraft((prev) =>
+                          prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                        )
+                      }
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-mono cursor-pointer ${
+                        isBlocked
+                          ? 'border-[#C6655A] bg-[#FCEAEA] text-[#8B2323]'
+                          : 'border-[#E8E5DA] bg-white text-[#292E29]'
+                      }`}
+                    >
+                      #{idx + 1} {isBlocked ? '(Blocked)' : '(Active)'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <FormField label="Notes">
+              <input
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                className={inputClassName}
+              />
+            </FormField>
+            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activeDraft}
+                onChange={(e) => setActiveDraft(e.target.checked)}
+                className="accent-[#315B36]"
+              />
+              Pool Active for Booking
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <AuraButton variant="secondary" size="sm" onClick={() => setEditingCapId(null)}>
+                Cancel
+              </AuraButton>
+              <AuraButton variant="primary" size="sm" onClick={handleSave}>
+                Save Capacity
+              </AuraButton>
+            </div>
           </div>
-        </div>
+        )}
       </Modal>
     </div>
   );
@@ -482,7 +713,7 @@ export const AdminStaffPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Existing Preview Staff Roster — Roles editable between Receptionist, Admin, and Service Operator */}
+      {/* Existing Preview Staff Roster — Roles editable between Receptionist and Admin */}
       <div className="space-y-2">
         <p className="text-xs font-semibold text-[#777B73] uppercase tracking-wider">Preview Roster Reference (Isolated Sample)</p>
         <div className="glass-light rounded-2xl overflow-x-auto aura-scrollbar">
@@ -524,7 +755,6 @@ export const AdminStaffPage: React.FC = () => {
                       >
                         <option value="Receptionist">Receptionist</option>
                         <option value="Admin">Admin</option>
-                        <option value="Service Operator">Service Operator</option>
                       </select>
                     )}
                   </td>
@@ -621,7 +851,7 @@ export const AdminPaymentsPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title={t('navigation.payments')}
-        subtitle="Clearly distinguishes Simulated, Cash Records, Future Chapa, and Future Telebirr."
+        subtitle="Manual Bank Transfer, manual Telebirr, and Cash at Reception records — verified manually by staff."
       />
       <SampleDataNotice text="Mock records only — never treated as verified financial transactions." />
       <div className="glass-light rounded-2xl overflow-x-auto aura-scrollbar">
@@ -693,7 +923,7 @@ export const AdminAuditLogsPage: React.FC = () => {
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
 
   const roles = useMemo(() => {
-    const set = new Set<string>(['Customer', 'Receptionist', 'Service Operator', 'Super Admin']);
+    const set = new Set<string>(['Receptionist', 'Admin', 'Super Admin']);
     auditLogs.forEach((l) => set.add(l.role));
     return ['All', ...Array.from(set)];
   }, [auditLogs]);
@@ -918,7 +1148,7 @@ export const AdminSettingsPage: React.FC = () => {
     <div className="space-y-6 max-w-2xl">
       <PageHeader
         title={t('admin.settingsTitle')}
-        subtitle="Live Firebase Phase 2 diagnostics and global AURA platform settings."
+        subtitle="Live Firebase diagnostics and global Bab's Dreams platform settings."
       />
       <div className="glass-light rounded-2xl p-6 divide-y divide-[#E8E5DA] text-sm">
         <div className="py-4 space-y-3">

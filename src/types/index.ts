@@ -51,12 +51,231 @@ export interface BookingParticipant {
   assignedOperatorId: string | null;
   assignedOperatorName: string | null;
   assignedResourceIds: string[];
+  capacityUnitId?: string;
+  checkedInAt?: string; // YYYY-MM-DD HH:mm (24h, Africa/Addis_Ababa)
+  checkedInBy?: string;
   participantStatus: ParticipantStatus;
 }
 
-export type PaymentMethod = 'Chapa Checkout' | 'Telebirr' | 'Cash (Staff Recorded)' | 'Pay at Spa' | 'Demo Placeholder';
+export type BookingRequestStatus =
+  | 'DRAFT'
+  | 'PAYMENT_PENDING'
+  | 'PROOF_RECEIVED'
+  | 'PAYMENT_UNDER_REVIEW'
+  | 'PAYMENT_DISCREPANCY'
+  | 'PAYMENT_VERIFIED'
+  | 'CONFIRMED'
+  | 'EXPIRED'
+  | 'CANCELLED';
+
+export type FinancialPaymentState =
+  | 'NOT_PAID'
+  | 'PROOF_RECEIVED'
+  | 'UNDER_REVIEW'
+  | 'PARTIALLY_PAID'
+  | 'PAID'
+  | 'REJECTED'
+  | 'DISCREPANCY'
+  | 'REFUND_PENDING'
+  | 'PARTIALLY_REFUNDED'
+  | 'REFUNDED';
+
+export type FinancialLedgerEntryType =
+  | 'PAYMENT_RECEIVED'
+  | 'REFUND_ISSUED'
+  | 'EXPENSE_RECORDED'
+  | 'ADJUSTMENT'
+  | 'REVERSAL';
+
+export type FinancialLedgerStatus = 'POSTED' | 'PENDING' | 'REVERSED';
+
+export interface FinancialLedgerEntry {
+  id: string;
+  transactionReference: string;
+  type: FinancialLedgerEntryType;
+  /** Exact signed integer amount in ETB minor units (1 ETB = 100 santim). Positive = inflow, Negative = outflow. */
+  amountMinor: number;
+  /** Convenience major-unit display mirror derived from amountMinor / 100 */
+  amount: number;
+  currency: 'ETB';
+  bookingId?: string;
+  bookingReference?: string;
+  serviceId?: string;
+  customerId?: string;
+  customerName?: string;
+  paymentChannel?: string;
+  externalReference?: string;
+  communicationChannel?: CommunicationChannel | 'in_person';
+  description: string;
+  status: FinancialLedgerStatus;
+  recordedBy: string;
+  recordedByRole?: string;
+  verifiedBy?: string;
+  createdAt: string; // YYYY-MM-DD HH:mm (24h, Africa/Addis_Ababa)
+  verifiedAt?: string;
+  relatedEntryId?: string;
+  reason?: string;
+  idempotencyKey?: string;
+  isImmutableRecord: true;
+  isSampleData: boolean;
+}
+
+export type PaymentMethod =
+  | 'Bank Transfer (Manual)'
+  | 'Telebirr (Manual)'
+  | 'Cash (Staff Recorded)'
+  | 'Pay at Spa'
+  | 'Manual Placeholder';
+
+export type CommunicationChannel = 'whatsapp' | 'telegram' | 'telephone';
+
+export type ManualPaymentStatus =
+  | 'Not requested'
+  | 'Instructions sent'
+  | 'Awaiting proof'
+  | 'Proof received'
+  | 'Under review'
+  | 'Verified'
+  | 'Rejected'
+  | 'Partially paid'
+  | 'Fully paid'
+  | 'Refund pending'
+  | 'Refunded';
+
+export type PaymentProofStatus =
+  | 'Proof received'
+  | 'Under review'
+  | 'Verified'
+  | 'Rejected'
+  | 'Discrepancy'
+  | 'New proof requested';
+
+export type MessageTemplateKey =
+  | 'booking_details'
+  | 'payment_instructions'
+  | 'proof_received'
+  | 'booking_confirmed'
+  | 'reminder'
+  | 'reschedule_updated';
+
+export type AppLocale = 'en' | 'am' | 'fr' | 'ar';
+
+export type MessageTemplateSet = Record<AppLocale, Record<MessageTemplateKey, string>>;
+
+export interface CommunicationLogEntry {
+  id: string;
+  bookingId: string;
+  channel: CommunicationChannel | 'copy';
+  templateKey: MessageTemplateKey | 'custom';
+  messagePreview: string;
+  recordedBy: string;
+  recordedByRole: string;
+  recordedAt: string; // YYYY-MM-DD HH:mm (24h, Africa/Addis_Ababa)
+  deliveryNote: string; // Honest manual-send note
+}
+
+export interface PaymentProofRecord {
+  id: string;
+  bookingId: string;
+  bookingReference: string;
+  customerName: string;
+  fileName: string;
+  fileType: string;
+  fileSizeBytes: number;
+  previewDataUrl?: string; // Preview-only session thumbnail (never public URL)
+  storagePath: string; // Target private Storage path: payment-proofs/{bookingId}/{fileName}
+  amountClaimedETB: number | null;
+  amountClaimedMinor?: number | null;
+  verifiedAmountETB: number | null;
+  verifiedAmountMinor?: number | null;
+  paymentMethodId: string;
+  paymentMethodName: string;
+  transactionReference: string;
+  receivedDate: string; // YYYY-MM-DD
+  receivedTime?: string; // Strict 24h HH:mm
+  communicationChannel?: CommunicationChannel | 'other';
+  idempotencyKey?: string;
+  ledgerEntryId?: string;
+  isDiscrepancy?: boolean;
+  status: PaymentProofStatus;
+  notes?: string;
+  uploadedBy: string;
+  uploadedAt: string; // YYYY-MM-DD HH:mm (24h)
+  reviewedBy?: string;
+  reviewedByRole?: string;
+  reviewedAt?: string; // YYYY-MM-DD HH:mm (24h)
+  reviewNotes?: string;
+  isImmutableRecord: true;
+  isSampleData: boolean;
+}
+
+export interface PaymentMethodConfig {
+  id: string;
+  label: string;
+  methodType: 'bank_transfer' | 'telebirr' | 'mobile_wallet' | 'cash_in_person' | 'other';
+  accountHolder: string;
+  accountDetails: string;
+  instructions: string;
+  active: boolean;
+  isPlaceholder: boolean;
+}
+
+export interface BusinessProfile {
+  businessName: string;
+  tagline: string;
+  phoneNumber: string;
+  phoneNumberConfigured: boolean;
+  whatsappNumber: string;
+  whatsappConfigured: boolean;
+  telegramHandle: string;
+  telegramConfigured: boolean;
+  email: string;
+  emailConfigured: boolean;
+  locationLabel: string;
+  googleMapsUrl: string;
+  timezone: 'Africa/Addis_Ababa';
+  currency: 'ETB';
+  depositPolicyNote: string;
+  cancellationPolicyNote: string;
+  confirmationRequiresVerifiedPayment: boolean;
+  holdEnabled?: boolean; // Optional temporary capacity hold (default: false)
+  holdMinutes?: number; // Hold expiry duration in minutes when holdEnabled is true
+  bookingLeadTimeNote: string;
+  openingHours: OpeningHoursItem[];
+}
 
 export type StaffRole = 'Super Admin' | 'Admin' | 'Receptionist' | 'Service Operator';
+
+export interface ServiceCapacity {
+  id: string;
+  serviceId: string;
+  displayName: string;
+  totalUnits: number;
+  active: boolean;
+  unitLabels?: string[];
+  blockedUnitIndices?: number[]; // 0-based unit indices under maintenance/hold
+  notes?: string;
+  updatedAt?: string; // YYYY-MM-DD HH:mm (24h)
+  updatedBy?: string;
+}
+
+export interface RescheduleHistoryEntry {
+  id: string;
+  fromDate: string;
+  fromEndDate?: string;
+  fromStartTime: string;
+  fromEndTime: string;
+  fromUnitLabel?: string;
+  toDate: string;
+  toEndDate?: string;
+  toStartTime: string;
+  toEndTime: string;
+  toUnitLabel?: string;
+  reason?: string;
+  actor: string;
+  role: string;
+  at: string; // YYYY-MM-DD HH:mm (24h, Africa/Addis_Ababa)
+}
 
 export interface SpaService {
   id: string;
@@ -70,13 +289,16 @@ export interface SpaService {
   preparation: string[];
   image: string;
   priceLabel: string; // e.g., "Price to be confirmed"
-  priceAmount: number | null; // configurable for Phase 2 backend
+  priceAmount: number | null; // configurable by Super Admin
   durationLabel: string; // e.g., "Duration to be confirmed"
-  durationMinutes: number | null; // configurable for Phase 2 backend
+  durationMinutes: number | null; // configurable by Super Admin
   depositPercentage: number | null;
   minimumDeposit: number | null;
   requiredResourceType: string;
-  assignedOperatorIds: string[];
+  capacityId?: string;
+  isVip?: boolean;
+  allowGroupBooking?: boolean;
+  assignedOperatorIds: string[]; // Legacy field retained empty for backward compatibility
   active: boolean;
   onlineBookingEnabled: boolean;
   isPlaceholder: boolean;
@@ -93,14 +315,20 @@ export interface BookingRecord {
   customerPhone: string;
   customerEmail: string;
   date: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD — set when interval crosses midnight (e.g., 23:30–00:30)
   startTime: string; // Strict 24-hour HH:mm
   endTime: string; // Strict 24-hour HH:mm
-  assignedStaffId: string;
-  assignedStaffName: string;
+  assignedStaffId: string; // Legacy compatibility field (empty in Phase 1.07 capacity model)
+  assignedStaffName: string; // Legacy compatibility field (empty in Phase 1.07 capacity model)
   resourceName: string;
+  capacityUnitLabel?: string; // e.g., "Unit 1" or "Unit 1, Unit 2"
+  assignedUnitIds?: string[]; // e.g., ["cap-single-body-massage:0"]
   source: BookingSource;
   bookingStatus: BookingStatus;
   paymentStatus: PaymentStatus;
+  manualPaymentStatus?: ManualPaymentStatus;
+  preferredChannel?: CommunicationChannel;
+  communicationLogs?: CommunicationLogEntry[];
   priceLabel: string;
   depositLabel: string;
   paidLabel: string;
@@ -116,8 +344,42 @@ export interface BookingRecord {
   totalDepositRequiredETB?: number | null;
   remainingBalanceETB?: number | null;
   idempotencyKey?: string;
+  rescheduleHistory?: RescheduleHistoryEntry[];
+  // Phase 1.08 Payment-First Workflow & Check-In fields (optional backward-compatible)
+  requestStatus?: BookingRequestStatus;
+  financialPaymentState?: FinancialPaymentState;
+  totalAmountMinor?: number | null;
+  verifiedPaidMinor?: number;
+  alternativePhone?: string;
+  holdExpiresAt?: string; // YYYY-MM-DD HH:mm (24h, Africa/Addis_Ababa)
+  confirmedAt?: string;
+  checkedInAt?: string;
+  checkedInBy?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  // Phase 1.09 VIP Membership fields (optional backward-compatible)
+  vipTierApplied?: VipTierId;
+  vipTierLabel?: string;
+  vipDiscountPercent?: number;
+  vipDiscountAmountMinor?: number;
+  priorityBooking?: boolean;
+  createdBy?: string;
   createdAt: string; // YYYY-MM-DD HH:mm
+  updatedAt?: string; // YYYY-MM-DD HH:mm
   isSampleData: true;
+}
+
+export type VipTierId = 'standard' | 'silver' | 'gold' | 'platinum';
+
+export interface VipTierConfig {
+  id: VipTierId;
+  name: string;
+  minVisits: number;
+  discountPercent: number; // 0–50%
+  priorityBooking: boolean;
+  perks: string[];
+  active: boolean;
 }
 
 export interface CustomerRecord {
@@ -125,12 +387,20 @@ export interface CustomerRecord {
   fullName: string;
   firstName: string;
   phone: string;
+  phoneNormalized?: string;
   phoneVerified: boolean;
   email: string;
+  preferredChannel?: CommunicationChannel;
+  telegramHandle?: string;
+  communicationConsent?: boolean;
+  lastContactedAt?: string;
   totalBookings: number;
   lastVisit: string; // YYYY-MM-DD or "—"
   status: 'Active' | 'New' | 'Inactive';
   notes?: string;
+  vipTierOverride?: VipTierId | null;
+  vipAssignedAt?: string;
+  vipNotes?: string;
   isSampleData: true;
 }
 
@@ -168,7 +438,7 @@ export interface PaymentRecord {
   customerName: string;
   amountLabel: string;
   method: PaymentMethod;
-  channelType: 'Simulated' | 'Cash Record' | 'Future Chapa' | 'Future Telebirr';
+  channelType: 'Manual Transfer' | 'Cash Record' | 'Telebirr (Manual)' | 'Placeholder';
   status: PaymentStatus;
   timestamp: string; // YYYY-MM-DD HH:mm (24h)
   reconciliationStatus: 'Not Required' | 'Pending Review' | 'Matched';
@@ -211,7 +481,7 @@ export interface SpaResource {
   isPlaceholder: boolean;
 }
 
-export type AuditCategory = 'Booking' | 'Payment' | 'Customer' | 'Staff' | 'CMS' | 'System';
+export type AuditCategory = 'Booking' | 'Payment' | 'Ledger' | 'Communication' | 'Customer' | 'Staff' | 'CMS' | 'System';
 
 export interface AuditLogEntry {
   id: string;

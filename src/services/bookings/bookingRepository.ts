@@ -41,6 +41,7 @@ export interface FirestoreBookingDoc {
   remainingBalanceETB?: number | null;
   customerNotes?: string;
   internalNotes?: string;
+  participantCount?: number;
   createdByUid: string;
 }
 

@@ -153,7 +153,7 @@ export const AuraGoogleMap: React.FC<AuraGoogleMapProps> = ({
           style={{ width: '100%', height: '100%' }}
         >
           <AuraLocationMarker
-            title="AURA Spa & Wellness"
+            title="Bab's Dreams"
             locationLabel={resolvedLabel}
             mapsUrl={safeMapsUrl}
             directionsLabel={t('common.directions')}

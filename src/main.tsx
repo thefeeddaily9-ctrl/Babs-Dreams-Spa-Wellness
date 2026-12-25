@@ -16,4 +16,21 @@ console.error = (...args: unknown[]) => {
   }
 };
 
+if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.getRegistrations().then((regs) => {
+    for (const reg of regs) {
+      void reg.unregister();
+    }
+  });
+  if ('caches' in window) {
+    void caches.keys().then((keys) => {
+      for (const key of keys) {
+        if (key.includes('workbox') || key.includes('precache') || key.includes('vite')) {
+          void caches.delete(key);
+        }
+      }
+    });
+  }
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

@@ -17,7 +17,7 @@
 
   --font-serif: "Cormorant Garamond", "Noto Sans Ethiopic", "Noto Sans Arabic", Georgia, serif;
   --font-sans: "Manrope", "Noto Sans Ethiopic", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "Manrope", "Noto Sans Ethiopic", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -27,6 +27,8 @@
     background-color: var(--color-aura-ivory);
     color: var(--color-aura-text);
     overflow-x: clip;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
   }
 
   /* Dedicated typography tuning for Amharic & Arabic scripts */
@@ -51,21 +53,65 @@
   body {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
   }
 
-  h1, h2, h3, .font-editorial {
+  h1, h2, h3, .font-editorial, .font-serif {
     font-family: var(--font-serif);
     text-wrap: balance;
+    /* Fix Cormorant Garamond oldstyle hanging digits so numbers sit evenly on the baseline */
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
   }
 
+  .font-mono,
+  table,
+  td,
+  th,
+  input,
+  select,
   .tabular-nums {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
+  }
+
+  code,
+  pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Precision display numeral style for standalone KPIs, prices, counters, and gauges */
+  .num-display {
+    font-family: var(--font-sans);
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1, "cv05" 0;
+    letter-spacing: -0.025em;
   }
 
   /* Keep emails, phone numbers, references, and 24h times readable inside Arabic RTL */
   .ltr-isolate {
     direction: ltr;
     unicode-bidi: isolate;
+  }
+
+  /* Snappy native-feeling mobile taps (eliminates accidental double-tap zoom) */
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari from auto-zooming when focusing inputs on phones */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 }
 
@@ -191,50 +237,166 @@
     radial-gradient(at 50% 92%, rgba(168, 121, 79, 0.07) 0px, transparent 52%);
 }
 
-/* Refined scrollbars — hidden on mobile for clean app-like feel */
-.aura-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.aura-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.aura-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(49, 91, 54, 0.22);
-  border-radius: 9999px;
-}
-.aura-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(101, 168, 79, 0.45);
-}
-
+/* Hide all visible scrollbars across desktop, tablet, and mobile while keeping scrolling functional */
+html,
+body,
+*,
+*::before,
+*::after,
+.aura-scrollbar,
 .no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
-@media (max-width: 1023px) {
-  html,
-  body,
-  .aura-scrollbar,
-  main,
-  nav,
-  div {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar,
+.aura-scrollbar::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* Luxury animated metallic gold 24/7 showcase utilities */
+@keyframes babs-gold-shimmer {
+  0% {
+    background-position: 200% center;
   }
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
-  .aura-scrollbar::-webkit-scrollbar,
-  *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+  100% {
+    background-position: -200% center;
   }
+}
+
+@keyframes babs-gold-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes babs-gold-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(234, 184, 72, 0.72), 0 0 12px rgba(213, 170, 85, 0.65);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 7px rgba(234, 184, 72, 0), 0 0 18px rgba(247, 227, 155, 0.85);
+  }
+}
+
+.babs-gold-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(213, 170, 85, 0.62);
+  background: linear-gradient(
+    135deg,
+    rgba(32, 61, 42, 0.96) 0%,
+    rgba(41, 69, 44, 0.94) 50%,
+    rgba(28, 52, 36, 0.98) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(247, 227, 155, 0.45),
+    0 12px 28px -12px rgba(176, 128, 28, 0.42),
+    0 0 0 1px rgba(247, 227, 155, 0.16);
+}
+
+.babs-gold-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(247, 227, 155, 0.34) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: babs-gold-sheen 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.babs-gold-text-animated {
+  background: linear-gradient(
+    105deg,
+    #c5962c 0%,
+    #f7e39b 28%,
+    #d5aa55 52%,
+    #fff2c2 72%,
+    #b88721 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: babs-gold-shimmer 4.8s linear infinite;
+}
+
+.babs-gold-time-text {
+  background: linear-gradient(
+    100deg,
+    #8e6310 0%,
+    #c9972c 32%,
+    #e0b44b 50%,
+    #9f7118 74%,
+    #8e6310 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: babs-gold-shimmer 5.6s linear infinite;
+}
+
+.babs-gold-orb {
+  animation: babs-gold-pulse 2.4s ease-in-out infinite;
+}
+
+.babs-gold-hours-list {
+  position: relative;
+  border-radius: 0.95rem;
+  border: 1px solid rgba(213, 170, 85, 0.45);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 250, 236, 0.92) 0%,
+    rgba(247, 236, 206, 0.72) 55%,
+    rgba(255, 252, 243, 0.92) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 24px -16px rgba(176, 128, 28, 0.35);
+}
+
+/* Smooth, GPU-accelerated live Ken Burns breathing zoom for the hero photo */
+@keyframes babs-hero-kenburns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-0.6%, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.babs-hero-live {
+  will-change: transform;
+  transform-origin: center 45%;
+  animation: babs-hero-kenburns 22s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

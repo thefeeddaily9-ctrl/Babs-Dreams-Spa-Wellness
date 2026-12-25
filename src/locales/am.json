@@ -1,6 +1,6 @@
 {
   "common": {
-    "brandName": "AURA",
+    "brandName": "Bab's Dreams",
     "brandDescriptor": "ስፓ እና ዌልነስ",
     "locationShort": "ቦሌ አትላስ፣ አዲስ አበባ",
     "locationFull": "ቦሌ አትላስ፣ ሳፋየር ሆቴል ፊት ለፊት፣ አዲስ አበባ፣ ኢትዮጵያ።",
@@ -22,7 +22,7 @@
     "sampleNotice": "የምዕራፍ 1 ቅድመ እይታ · ለበይነገጽ ግምገማ ብቻ የቀረበ ምሳሌያዊ መረጃ — እውነተኛ የንግድ ወይም የክፍያ መረጃ አይደለም።",
     "backToWebsite": "ወደ ዋናው ድረ-ገጽ ተመለስ",
     "demoPreview": "ምሳሌ እይታ · 24H",
-    "copyright": "AURA ስፓ እና ዌልነስ። መብቱ በህግ የተጠበቀ ነው።",
+    "copyright": "Bab's Dreams ስፓ እና ዌልነስ። መብቱ በህግ የተጠበቀ ነው።",
     "privacy": "የግላዊነት ፖሊሲ",
     "terms": "ውሎች እና ሁኔታዎች",
     "socialPending": "ማህበራዊ ገጾች፡ Instagram / Facebook / TikTok (ሊንኮች በቅርቡ ይታከላሉ)",
@@ -37,7 +37,9 @@
     "previewSwitcher": "ቅድመ እይታ",
     "devPreviewTitle": "የቅድመ እይታ መቀየሪያ",
     "devPreviewNote": "ለልማት ግምገማ ብቻ። እውነተኛ ማረጋገጫ አይደለም። በምርት ጊዜ ይወገዳል።",
-    "language": "ቋንቋ"
+    "language": "ቋንቋ",
+    "next": "ቀጣይ",
+    "gotIt": "ተረድቻለሁ"
   },
   "navigation": {
     "home": "መነሻ",
@@ -80,17 +82,21 @@
     "inventory": "ክምችት",
     "orders": "ትዕዛዞች",
     "shopSettings": "የመደብር ቅንብሮች",
-    "shopManagement": "የሱቅ አስተዳደር"
+    "shopManagement": "የሱቅ አስተዳደር",
+    "allBookings": "ሁሉም ቀጠሮዎች",
+    "availableRooms": "ክፍት ክፍሎች እና ቦታዎች",
+    "checkIn": "መግቢያ",
+    "financialLedger": "የፋይናንስ መዝገብ"
   },
   "homepage": {
-    "heroEyebrow": "AURA ስፓ እና ዌልነስ",
+    "heroEyebrow": "Bab's Dreams ስፓ እና ዌልነስ",
     "heroHeading": "ተፈጥሯዊ ሚዛንዎን እንደገና ያግኙ።",
     "heroSubheading": "አሳቢ የሆኑ ህክምናዎች፣ ሞቅ ያሉ ተፈጥሯዊ ቦታዎች እና ትኩረት ያለው እንክብካቤ የሚገናኙበት ሰላማዊ መዳረሻ።",
     "exploreServices": "አገልግሎቶቻችንን ይመልከቱ",
     "bookExperience": "ልምድዎን ይያዙ",
     "sanctuaryEyebrow": "መጠለያው",
     "introHeading": "ለመቆም፣ ለመታደስ እና ለማደስ የእርስዎ ቦታ።",
-    "introBody": "በ AURA ዌልነስ ከህክምና በላይ ነው። ለራስዎ የተለየ ጊዜ ነው። በተፈጥሮ ብርሃን እና በሰላማዊ አካባቢ አሳቢ እንክብካቤ እና የስፓ አገልግሎቶችን ይለማመዱ።",
+    "introBody": "በ Bab's Dreams ዌልነስ ከህክምና በላይ ነው። ለራስዎ የተለየ ጊዜ ነው። በተፈጥሮ ብርሃን እና በሰላማዊ አካባቢ አሳቢ እንክብካቤ እና የስፓ አገልግሎቶችን ይለማመዱ።",
     "introMeta1": "ተፈጥሯዊ እንጨት እና ሞቅ ያለ ብርሃን",
     "introMeta2": "ቦሌ አትላስ፣ አዲስ አበባ",
     "introMeta3": "የ 24-ሰዓት መርሃ ግብር",
@@ -107,7 +113,7 @@
     "thermalTitle": "ስቲም እና የዝግባ ሳውና",
     "thermalDesc": "ለስላሳ እንፋሎት እና ሞቅ ያለ የእንጨት ደረቅ ሙቀት ክፍሎች በአረንጓዴ ተክሎች የተሞሉ።",
     "exploreWellness": "የዌልነስ ቦታዎችን ይመልከቱ",
-    "standardEyebrow": "የ AURA መመዘኛ",
+    "standardEyebrow": "የ Bab's Dreams መመዘኛ",
     "standardHeading": "በሰላም እና እምነት ላይ የተገነባ",
     "why1Title": "ግላዊ እንክብካቤ",
     "why1Desc": "እያንዳንዱ ጉብኝት ለእርስዎ ምቾት እና ምርጫ ልዩ ትኩረት በመስጠት ይጀምራል።",
@@ -129,12 +135,15 @@
     "oppositeSapphire": "ቦሌ አትላስ · ሳፋየር ሆቴል ፊት ለፊት",
     "mapPlaceholderTitle": "የካርታ ቦታ ያዢ",
     "mapPlaceholderDesc": "ለቦሌ አትላስ፣ ሳፋየር ሆቴል ፊት ለፊት፣ አዲስ አበባ ትክክለኛ ካርታ እና አቅጣጫ ከመጀመሩ በፊት ይገናኛል።",
-    "parkingNote": "የፓርኪንግ እና የመድረሻ ማስታወሻዎች የሚረጋገጡ"
+    "parkingNote": "የፓርኪንግ እና የመድረሻ ማስታወሻዎች የሚረጋገጡ",
+    "openNow247Eyebrow": "24/7 አገልግሎት",
+    "openNow247Title": "በቀን 24 ሰዓት · በሳምንት 7 ቀን",
+    "openEveryDay": "በየቀኑ"
   },
   "services": {
     "catalogueEyebrow": "የአገልግሎት ካታሎግ",
     "catalogueHeading": "የስፓ ህክምናዎች እና የዌልነስ ልምዶች",
-    "catalogueSub": "ሁሉንም ስምንት የ AURA አገልግሎት ምድቦች ያስሱ። የመጨረሻ ዋጋዎች እና ቆይታዎች በምዕራፍ 2 ይረጋገጣሉ።",
+    "catalogueSub": "ሁሉንም ስምንት የ Bab's Dreams አገልግሎት ምድቦች ያስሱ። የመጨረሻ ዋጋዎች እና ቆይታዎች በምዕራፍ 2 ይረጋገጣሉ።",
     "searchPlaceholder": "አገልግሎት ይፈልጉ...",
     "catMassage": "ማሳጅ",
     "catBath": "መታጠቢያ እና ሙቀት",
@@ -155,37 +164,49 @@
     "noMatchDesc": "ፍለጋዎን ያጽዱ ወይም ሌላ ምድብ ይምረጡ።",
     "showAll": "ሁሉንም አሳይ",
     "items": {
-      "single-massage": {
-        "name": "የግል ማሳጅ",
-        "short": "በሞቅ ያለ እንጨት በተሸፈነ የግል ክፍል ውስጥ ለእርስዎ የተዘጋጀ ማሳጅ።"
+      "single-body-massage": {
+        "name": "የግል የሰውነት ማሳጅ",
+        "desc": "በግል ክፍል ውስጥ የሚሰጥ ዘና የሚያደርግ የሰውነት ማሳጅ።"
       },
-      "couples-massage": {
-        "name": "የጥንዶች ማሳጅ",
-        "short": "ለሁለት እንግዶች በጸጥታ እና በግላዊነት የተዘጋጀ የጋራ ልምድ።"
+      "couple-body-massage": {
+        "name": "የጥንዶች የሰውነት ማሳጅ",
+        "desc": "ለሁለት እንግዶች በአንድ ጊዜ የተዘጋጀ የግል ማሳጅ ክፍል።"
       },
-      "moroccan-bath": {
-        "name": "የሞሮኮ መታጠቢያ",
-        "short": "በተፈጥሮ ድንጋይ እና አረንጓዴ ግድግዳ በተሰራ ጸጥ ያለ ክፍል የሚሰጥ የሞቀ መታጠቢያ።"
+      "single-morocco": {
+        "name": "የግል ሞሮኮ መታጠቢያ",
+        "desc": "በተለየ ክፍል ውስጥ የሚሰጥ ባህላዊ የሞሮኮ መታጠቢያ።"
       },
-      "steam": {
-        "name": "ስቲም",
-        "short": "ለስላሳ ሙቀት እና ጸጥታ የሚሰጥ የእንፋሎት ክፍል አገልግሎት።"
+      "couple-morocco": {
+        "name": "የጥንዶች ሞሮኮ መታጠቢያ",
+        "desc": "ለሁለት እንግዶች የተዘጋጀ የግል የሞሮኮ መታጠቢያ ክፍል።"
       },
-      "sauna": {
-        "name": "ሳውና",
-        "short": "ለስላሳ ብርሃን ያለው ሞቅ ያለ የእንጨት ደረቅ ሙቀት መጠለያ።"
+      "feet-massage": {
+        "name": "የእግር ማሳጅ",
+        "desc": "በተለየ የእግር ማሳጅ መቀመጫ የሚሰጥ እረፍት ሰጪ አገልግሎት።"
       },
-      "manicure": {
-        "name": "ማኒኪዩር",
-        "short": "በብርሃን በተሞላው የእንጨት እና ድንጋይ ክፍል ውስጥ የሚሰጥ የእጅ እና ጥፍር እንክብካቤ።"
+      "woman-hair-dressing": {
+        "name": "የሴቶች ፀጉር ሥራ",
+        "desc": "መደበኛ የሴቶች ፀጉር ማስዋቢያ ቦታ።"
       },
-      "pedicure": {
-        "name": "ፔዲኪዩር",
-        "short": "ምቹ በሆነ አረንጓዴ መቀመጫ ላይ የሚሰጥ የእግር እና ጥፍር እንክብካቤ።"
+      "woman-hair-dressing-vip": {
+        "name": "የሴቶች ፀጉር ሥራ VIP",
+        "desc": "የግል VIP የሴቶች ፀጉር ክፍል (በተለየ አቅም የሚቆጠር)።"
       },
-      "mens-hairstyling": {
-        "name": "የወንዶች ፀጉር ስራ",
-        "short": "በዘመናዊ የእንጨት እና ድንጋይ ክፍል ውስጥ የሚሰጥ ጥራት ያለው የወንዶች ፀጉር እና ውበት አገልግሎት።"
+      "women-pedicure": {
+        "name": "የሴቶች ፔዲኩር",
+        "desc": "መደበኛ የሴቶች ፔዲኩር ወንበር እና የጥፍር እንክብካቤ።"
+      },
+      "women-pedicure-vip": {
+        "name": "የሴቶች ፔዲኩር VIP",
+        "desc": "የግል VIP የሴቶች ፔዲኩር ክፍል (በተለየ አቅም የሚቆጠር)።"
+      },
+      "men-pedicure": {
+        "name": "የወንዶች ፔዲኩር",
+        "desc": "መደበኛ የወንዶች ፔዲኩር ወንበር እና እንክብካቤ።"
+      },
+      "men-pedicure-vip": {
+        "name": "የወንዶች ፔዲኩር VIP",
+        "desc": "የግል VIP የወንዶች ፔዲኩር ክፍል (በተለየ አቅም የሚቆጠር)።"
       }
     }
   },
@@ -213,12 +234,12 @@
     "confirmEyebrow": "ደረጃ 7 — የማሳያ ማረጋገጫ",
     "confirmTitle": "የቀጠሮ ቅድመ እይታ ተመዝግቧል",
     "confirmSub": "ይህ የምዕራፍ 1 ማሳያ ነው። ምንም እውነተኛ ቀጠሮ ወይም ክፍያ አልተፈጸመም።",
-    "nextSteps": "በምርት ጊዜ፡ በ Chapa ወይም Telebirr የተረጋገጠ ቅድመ ክፍያ ሲኖር ደረሰኝ እና ማሳወቂያ ይደርስዎታል።",
+    "nextSteps": "በምርት ጊዜ፡ በ Manual Transfer ወይም Telebirr የተረጋገጠ ቅድመ ክፍያ ሲኖር ደረሰኝ እና ማሳወቂያ ይደርስዎታል።",
     "viewPortal": "የደንበኛ መግቢያ ይመልከቱ",
     "returnHome": "ወደ መነሻ ተመለስ",
     "appointmentCard": "ቀጠሮ",
     "guestCard": "የእንግዳ መረጃ",
-    "chapaTitle": "Chapa ክፍያ",
+    "chapaTitle": "Manual Transfer ክፍያ",
     "chapaDesc": "የወደፊት የመስመር ላይ ክፍያ መንገድ።",
     "telebirrTitle": "Telebirr",
     "telebirrDesc": "የወደፊት የሞባይል ቦርሳ ውህደት።",
@@ -233,7 +254,7 @@
     "portalTitle": "የደንበኛ መግቢያ",
     "portalSubtitle": "የመለያ ቅድመ እይታ",
     "welcome": "እንኳን ደህና ተመለሱ፣ ሰላም",
-    "dashboardSub": "የግል የ AURA ዳሽቦርድ ቅድመ እይታ። ከታች ምሳሌያዊ መረጃ ቀርቧል።",
+    "dashboardSub": "የግል የ Bab's Dreams ዳሽቦርድ ቅድመ እይታ። ከታች ምሳሌያዊ መረጃ ቀርቧል።",
     "bookAgain": "እንደገና ይያዙ",
     "nextAppt": "ቀጣይ ቀጠሮ",
     "upcomingStatus": "የቀጠሮ ሁኔታ",
@@ -409,7 +430,7 @@
     "languageHint": "የቀጠሮ መረጃዎ ሳይጠፋ ወዲያውኑ ይቀየራል። ሰዓት ሁልጊዜ 24-ሰዓት ነው።",
     "hapticsLabel": "የንክኪ ንዝረት ግብረመልስ",
     "hapticsHint": "በሚደግፉ ሞባይል ስልኮች ላይ ለስላሳ ንዝረት።",
-    "providersLabel": "የክፍያ አቅራቢዎች (Chapa እና Telebirr)"
+    "providersLabel": "የክፍያ አቅራቢዎች (Manual Transfer እና Telebirr)"
   },
   "auth": {
     "signInGoogle": "በGoogle ይቀጥሉ",
@@ -518,7 +539,7 @@
     "landmark": "ምልክት",
     "addressRequired": "ለማድረስ ከተማ እና አካባቢ ያስፈልጋል።",
     "paymentPreferenceHeading": "የክፍያ ምርጫ",
-    "paymentNotLiveHonestNote": "Chapa እና Telebirr ገና አልተገናኙም (ምዕራፍ 4)። ትዕዛዞች እንደ ክፍያ የሚጠባበቁ ይመዘገባሉ።",
+    "paymentNotLiveHonestNote": "Manual Transfer እና Telebirr ገና አልተገናኙም (ምዕራፍ 4)። ትዕዛዞች እንደ ክፍያ የሚጠባበቁ ይመዘገባሉ።",
     "payLaterVerify": "ቆይቶ መምረጥ / በማረጋገጥ ላይ",
     "cashOnCollection": "ሲወሰድ በጥሬ ገንዘብ",
     "customerNotesLabel": "የትዕዛዝ ማስታወሻ (አማራጭ)",
@@ -785,7 +806,7 @@
     "customerAndDelivery": "ደንበኛ እና አቅርቦት",
     "fulfillmentControls": "የማሟላት ቁጥጥር",
     "internalNotes": "የውስጥ ማስታወሻዎች",
-    "onlinePaymentReadOnlyNote": "የመስመር ላይ የChapa/Telebirr ትዕዛዞች በእጅ PAID ሊባሉ አይችሉም።",
+    "onlinePaymentReadOnlyNote": "የመስመር ላይ የManual Transfer/Telebirr ትዕዛዞች በእጅ PAID ሊባሉ አይችሉም።",
     "updateFulfillment": "ማሟላት አዘምን",
     "itemSnapshots": "የትዕዛዝ ዕቃዎች",
     "starterCatalogNotice": "3 መነሻ የመዋቢያ ምርቶች እየታዩ ነው። ወደ ዳታቤዝ ካስቀመጡ በኋላ ዋጋና ክምችት ማስተካከል ይችላሉ።",
@@ -867,8 +888,8 @@
     "bookingPolicy": "የቀጠሮ ፖሊሲ",
     "bookingPolicyBody": "ቀጠሮዎች በአፍሪካ/አዲስ አበባ የሰዓት ሰቅ በ24-ሰዓት ቅርጸት ይመራሉ። የመስመር ላይ ጥያቄዎች በተጠየቀ ወይም የተቀማጭ ገንዘብ በመጠባበቅ ሁኔታ ይጀምሩና በእንግዳ ተቀባይ ቡድናችን ወይም በክፍያ አገልግሎት ሲረጋገጡ ብቻ የተረጋገጡ ይሆናሉ። የቡድን ቀጠሮዎች ለሁሉም እንግዶች ክፍሎችንና ባለሙያዎችን በአንድ ላይ ያስይዛሉ።",
     "contactPending": "ይፋዊ የስልክና የኢሜይል አድራሻዎች በአስተዳደር ቅንብሮች ሲጸድቁ እዚህ ይታያሉ። ለቦሌ አትላስ አድራሻችን ከላይ ያለውን Google Maps ይጠቀሙ።",
-    "privacyBody": "AURA Spa & Wellness ቀጠሮዎችዎን፣ የሱቅ ትዕዛዞችዎን እና መለያዎን ለማስተዳደር የሚያስፈልጉ መረጃዎችን ብቻ ይሰበስባል። ባለሙያዎች የተመደበላቸውን የአገልግሎት መረጃ ብቻ ያያሉ፤ የክፍያ መረጃ አይጋለጥም።",
-    "termsBody": "በዚህ ድረ-ገጽ የሚታዩ ዋጋዎችና የአገልግሎት ጊዜያት በAURA Spa & Wellness በኢትዮጵያ ብር (ETB) የሚተዳደሩ ናቸው። የመስመር ላይ የክፍያ መንገዶች (Chapa እና Telebirr) ገና አልተገናኙም፤ እስኪረጋገጡ ድረስ ምንም ክፍያ በራስ-ሰር አይፈጸምም።",
+    "privacyBody": "Bab's Dreams ቀጠሮዎችዎን፣ የሱቅ ትዕዛዞችዎን እና መለያዎን ለማስተዳደር የሚያስፈልጉ መረጃዎችን ብቻ ይሰበስባል። ባለሙያዎች የተመደበላቸውን የአገልግሎት መረጃ ብቻ ያያሉ፤ የክፍያ መረጃ አይጋለጥም።",
+    "termsBody": "በዚህ ድረ-ገጽ የሚታዩ ዋጋዎችና የአገልግሎት ጊዜያት በBab's Dreams በኢትዮጵያ ብር (ETB) የሚተዳደሩ ናቸው። የመስመር ላይ የክፍያ መንገዶች (Manual Transfer እና Telebirr) ገና አልተገናኙም፤ እስኪረጋገጡ ድረስ ምንም ክፍያ በራስ-ሰር አይፈጸምም።",
     "timezoneNote": "ሁሉም መርሃ ግብሮች በAfrica/Addis_Ababa (EAT) በ24-ሰዓት ቅርጸት ይሰራሉ።"
   },
   "groupBooking": {
@@ -981,5 +1002,116 @@
     "lookupCustomer": "ነባር ደንበኛ ይፈልጉ (ስም ወይም ስልክ)",
     "trySlot": "ይሞክሩ:",
     "estimatedTotal": "ግምታዊ ጠቅላላ"
+  },
+  "babs": {
+    "callToBook": "ለመያዝ ይደውሉ",
+    "messageUs": "መልዕክት ይላኩልን",
+    "howToBookEyebrow": "ቀላል የስልክ ቦታ ማስያዝ",
+    "howToBookTitle": "ቀጠሮዎን እንዴት ማስያዝ ይችላሉ",
+    "howToBookSub": "መለያ ወይም የመስመር ላይ ክፍያ አያስፈልግም። ወደ ሪሴፕሽናችን ይደውሉ እና ደረጃ በደረጃ እንመራዎታለን።",
+    "step1Title": "አገልግሎት ይምረጡ",
+    "step1Desc": "አገልግሎቶችን፣ ቆይታቸውን እና የተቀናበሩ የETB ዋጋዎችን ይመልከቱ።",
+    "step2Title": "ሪሴፕሽን ይደውሉ",
+    "step2Desc": "በስራ ሰዓታት ውስጥ ክፍት ሰዓቶችን ለማወቅ ይደውሉ።",
+    "step3Title": "ቀንና ሰዓት ይምረጡ",
+    "step3Desc": "ለአንድ ወይም ለብዙ እንግዶች የሚስማማ 24-ሰዓት ጊዜ ይምረጡ።",
+    "step4Title": "ዝርዝሮችን ይቀበሉ",
+    "step4Desc": "የቦታ ማስያዣ እና የክፍያ መመሪያ በWhatsApp ወይም Telegram ይላክልዎታል።",
+    "step5Title": "የክፍያ ማረጋገጫ ይላኩ",
+    "step5Desc": "የደረሰኙን ስክሪንሾት በተመሳሳይ ቻት ይላኩ።",
+    "step6Title": "የተረጋገጠ ጉብኝት",
+    "step6Desc": "ሪሴፕሽን ክፍያውን በእጅ አረጋግጦ ቀጠሮዎን ያረጋግጣል።",
+    "phonePendingConfig": "ስልክ ቁጥር የሚረጋገጥ",
+    "emailPendingConfig": "ኢሜይል የሚረጋገጥ",
+    "contactConfigNotice": "የሪሴፕሽን ስልክ፣ WhatsApp እና Telegram አገናኞች በአስተዳደር ሲቀናበሩ እዚህ ይታያሉ።",
+    "enquiryHelper": "ይህ ቅጽ የቅድመ-እይታ ጥያቄ ብቻ ነው። ለፈጣን ማረጋገጫ እባክዎ በስራ ሰዓት ይደውሉ።",
+    "staffAccessEyebrow": "Bab's Dreams · የውስጥ ቡድን",
+    "staffSignInTitle": "የሰራተኞች እና አድሚን መግቢያ",
+    "staffSignInSub": "ለተፈቀደላቸው ሪሴፕሽኒስቶች፣ ኦፕሬተሮች እና አስተዳዳሪዎች ብቻ። እንግዶች መለያ አያስፈልጋቸውም።",
+    "openDashboard": "የስራ ቦታ ክፈት",
+    "navBusinessContact": "ንግድ እና አድራሻ",
+    "navVipMembership": "VIP አባላት",
+    "navPaymentInstructions": "የክፍያ መመሪያዎች",
+    "navTemplates": "የመልዕክት ቅጾች",
+    "navPaymentProofs": "የክፍያ ማረጋገጫዎች",
+    "customersSub": "በስልክ ቁጥር፣ በሙሉ ስም ወይም በቦታ ማስያዣ ቁጥር ይፈልጉ።",
+    "addCustomer": "ደንበኛ ጨምር",
+    "customerAdded": "ደንበኛ ታክሏል",
+    "searchCustomerPlaceholder": "ስም፣ ስልክ ወይም BAB-... ቁጥር ይፈልጉ",
+    "phoneDupHint": "ተደጋጋሚነትን ለመከላከል በራስ-ሰር ይመሳሰላል።",
+    "templates": {
+      "booking_details": "የቦታ ዝርዝሮች",
+      "payment_instructions": "የክፍያ መመሪያ",
+      "proof_received": "ማረጋገጫ ደርሷል",
+      "booking_confirmed": "ተረጋግጧል",
+      "reminder": "ማስታወሻ"
+    },
+    "comm": {
+      "heading": "የደንበኛ ግንኙነት",
+      "manualBadge": "በእጅ ብቻ",
+      "manualNotice": "በእጅ የሚላክ መልዕክት — መድረሱ በራስ-ሰር አይከታተልም። እያንዳንዱ እርምጃ ለሪሴፕሽን ይመዘገባል።",
+      "messagePreview": "የመልዕክት ቅድመ እይታ",
+      "openWhatsApp": "WhatsApp ቻት ክፈት",
+      "whatsappOpened": "WhatsApp ቻት ተዘጋጅቷል",
+      "whatsappUnavailable": "WhatsApp አይገኝም",
+      "phoneMissing": "ትክክለኛ ስልክ ያስገቡ",
+      "phoneMissingHint": "ለWhatsApp ትክክለኛ የእንግዳ ስልክ ቁጥር ያስፈልጋል።",
+      "copyAndTelegram": "ቅዳ እና Telegram ክፈት",
+      "copyForTelegram": "ለTelegram ቅዳ",
+      "copyMessage": "መልዕክት ቅዳ",
+      "copyPaymentInstructions": "የክፍያ መመሪያ ቅዳ",
+      "copied": "ተቀድቷል!",
+      "copiedTitle": "ወደ ክሊፕቦርድ ተቀድቷል",
+      "copiedDesc": "መልዕክቱን በWhatsApp ወይም Telegram ይለጥፉ። መድረሱ በራስ-ሰር አይከታተልም።",
+      "recentLog": "የተመዘገቡ የግንኙነት እርምጃዎች",
+      "preferredChannel": "ተመራጭ የግንኙነት መንገድ",
+      "channel": "መንገድ"
+    },
+    "proof": {
+      "heading": "የክፍያ ማረጋገጫ እና ግምገማ",
+      "awaitingReviewShort": "ማረጋገጫ ግምገማ",
+      "policyNote": "ስክሪንሾት መጫን ክፍያን ወይም ቀጠሮን በራስ-ሰር አያረጋግጥም። ሰራተኞች በእጅ ማረጋገጥ አለባቸው።",
+      "attachProof": "የክፍያ ስክሪንሾት / ደረሰኝ ያያይዙ",
+      "newRecordTitle": "የማይለወጥ የክፍያ ማረጋገጫ መዝግብ",
+      "fileRequired": "እባክዎ መጀመሪያ ስክሪንሾት ወይም PDF ያያይዙ።",
+      "txRefRequired": "ተደጋጋሚነትን ለመከላከል የትራንዛክሽን ቁጥር ያስገቡ።",
+      "invalidAmount": "ትክክለኛ የETB መጠን ያስገቡ።",
+      "amountClaimed": "የተጠየቀ መጠን (ETB)",
+      "txRef": "የትራንዛክሽን ቁጥር *",
+      "notesPlaceholder": "የላኪ ስም ወይም ማስታወሻ (አማራጭ)",
+      "saveProof": "እንደ በግምገማ ላይ መዝግብ",
+      "emptyForBooking": "ለዚህ ቦታ ማስያዣ ምንም ማረጋገጫ አልተጫነም።",
+      "reviewAction": "ይህን ማረጋገጫ ገምግም",
+      "confirmOnVerify": "ክፍያው ሲረጋገጥ ቀጠሮውንም አረጋግጥ",
+      "queueSubtitle": "የክፍያ ማረጋገጫ ግምገማ ወረፋ እና የሪሴፕሽን ክፍያ መዝገብ።",
+      "queueTab": "የማረጋገጫ ወረፋ",
+      "ledgerTab": "የክፍያ መዝገብ",
+      "queueEmpty": "እስካሁን ምንም የክፍያ ማረጋገጫ አልተላከም።",
+      "liveUploadNotice": "ቀጥታ መጫን የግል Firebase Storage ውህደት ይፈልጋል።",
+      "liveReviewNotice": "ቀጥታ ግምገማ የተረጋገጠ የጀርባ ስርዓት ይፈልጋል።"
+    }
+  },
+  "pwa": {
+    "installApp": "የBab's Dreams መተግበሪያን ጫን",
+    "iosTitle": "በiPhone / iPad ላይ ጫን",
+    "iosSubtitle": "ለፈጣን መዳረሻ Bab's Dreamsን ወደ መነሻ ማያዎ ያክሉ።",
+    "iosStep1": "በSafari ውስጥ የማጋራት (Share) አዝራሩን ይጫኑ",
+    "iosStep2": "ወደ ታች ይሸብልሉና \"Add to Home Screen\" የሚለውን ይምረጡ።",
+    "iosStep3": "በሙሉ ማያ ገጽ ለመክፈት \"Add\" የሚለውን ይጫኑ።"
+  },
+  "offline": {
+    "banner": "ከኢንተርኔት ውጭ ነዎት። የቀጥታ ቀጠሮዎች፣ ክፍያዎች እና ክፍት ሰዓቶች ግንኙነት ያስፈልጋቸዋል።",
+    "bookingGuard": "በአሁኑ ጊዜ ከኢንተርኔት ውጭ ነዎት። ይህንን የቀጠሮ ረቂቅ በደህንነት ማዘጋጀት ይችላሉ፣ ነገር ግን ማስቀመጥ እና ክፍያ ማረጋገጥ ግንኙነት እስኪመለስ ድረስ ቆመዋል።",
+    "saveBlockedTitle": "ከኢንተርኔት ውጭ — ገና ማስቀመጥ አይቻልም",
+    "saveBlockedDesc": "ረቂቅዎ በዚህ ማያ ገጽ ላይ ተይዟል። ቀጠሮውን ከማስቀመጥዎ ወይም ክፍያ ከመመዝገብዎ በፊት እንደገና ይገናኙ።",
+    "reconnectToSave": "ለማስቀመጥ እንደገና ይገናኙ"
+  },
+  "bookingWizard": {
+    "step1": "ደንበኛ",
+    "step2": "አገልግሎቶች",
+    "step3": "ቀን እና ሰዓት",
+    "step4": "ክፍያ",
+    "step5": "ግምገማ",
+    "readyToSave": "ዝግጁ"
   }
 }

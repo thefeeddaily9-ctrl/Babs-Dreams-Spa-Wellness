@@ -128,5 +128,35 @@ service firebase.storage {
       allow write: if isStaffAdminClaim() && isValidId(categoryId) && isImageUpload(10, fileName);
       allow delete: if isStaffAdminClaim() && isValidId(categoryId) && isValidFileName(fileName);
     }
+
+    // Active staff allowed to upload and review private customer payment proofs
+    function isProofReviewerClaim() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() || (
+          request.auth.token.staffStatus == 'ACTIVE' && (
+            request.auth.token.auraRole == 'SUPER_ADMIN' ||
+            request.auth.token.auraRole == 'MANAGER' ||
+            request.auth.token.auraRole == 'ACCOUNTANT' ||
+            request.auth.token.auraRole == 'RECEPTIONIST'
+          )
+        )
+      );
+    }
+
+    // Private payment proof screenshots/PDFs: NEVER public; immutable audit evidence.
+    // Receptionists/Accountants/Managers/Super Admins may read and create new proof files;
+    // overwrites and deletions are strictly denied.
+    match /payment-proofs/{bookingId}/{fileName} {
+      allow read: if isProofReviewerClaim() && isValidId(bookingId) && isValidFileName(fileName);
+      allow create: if isProofReviewerClaim()
+        && isValidId(bookingId)
+        && isValidFileName(fileName)
+        && isDocumentExtension(fileName)
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('(application/pdf|image/(jpeg|jpg|png|webp))');
+      allow update, delete: if false;
+    }
   }
 }

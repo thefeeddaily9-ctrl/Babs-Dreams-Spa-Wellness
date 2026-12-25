@@ -1,20 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Search, UserPlus, Users, X } from 'lucide-react';
+import { CheckCircle2, Search, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAura } from '@/src/app/providers/AuraProvider';
 import { TimePicker24h } from '@/src/components/forms/TimePicker24h';
 import {
+  allocateGroupCapacity,
+  computeServiceAvailabilityAt,
+  getEffectiveDurationMinutes,
+  getMaxCapacityForService,
+  suggestAlternativeSlots,
+} from '@/src/services/bookings/capacityEngine';
+import {
   buildGroupParticipants,
-  checkGroupSlotAvailability,
   computeBookingPricingSummary,
-  computeEffectiveMaxParticipants,
   createIdempotencyKey,
-  DEFAULT_GROUP_BOOKING_CONFIG,
   type ParticipantDraft,
 } from '@/src/services/bookings/groupBooking';
 import { formatEtbPrice } from '@/src/services/shop/shopValidation';
-import { addMinutesToTime24 } from '@/src/utils/timeFormat';
-import type { BookingAudience, BookingRecord, BookingSource, CustomerRecord } from '@/src/types';
+import { normalizePhoneForMatch } from '@/src/services/business/businessConfig';
+import { addMinutesWithDateWrap, getTodayIso } from '@/src/utils/timeFormat';
+import type {
+  BookingAudience,
+  BookingRecord,
+  BookingSource,
+  CommunicationChannel,
+  CustomerRecord,
+} from '@/src/types';
 import type { PrefillSlot } from './calendarTypes';
 
 interface QuickBookingModalProps {
@@ -35,20 +46,31 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
   isDark,
 }) => {
   const { t } = useTranslation();
-  const { services, staff, resources, customers, addBooking, pushToast } = useAura();
+  const {
+    services,
+    serviceCapacities,
+    customers,
+    businessProfile,
+    addBooking,
+    pushToast,
+  } = useAura();
+
+  const activeServices = useMemo(() => services.filter((s) => s.active), [services]);
+  const defaultSvcId = activeServices[0]?.id ?? services[0]?.id ?? 'single-body-massage';
 
   const [source, setSource] = useState<BookingSource>('PHONE');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [serviceId, setServiceId] = useState(services[0]?.id ?? '');
-  const [date, setDate] = useState('2026-12-23');
+  const [serviceId, setServiceId] = useState(defaultSvcId);
+  const [date, setDate] = useState(() => getTodayIso());
   const [startTime, setStartTime] = useState('14:00');
   const [guestCount, setGuestCount] = useState(1);
   const [participants, setParticipants] = useState<ParticipantDraft[]>([
-    { participantId: 'p-1', fullName: '', phone: '', serviceId: services[0]?.id ?? '' },
+    { participantId: 'p-1', fullName: '', phone: '', serviceId: defaultSvcId },
   ]);
   const [notes, setNotes] = useState('');
+  const [preferredChannel, setPreferredChannel] = useState<CommunicationChannel>('whatsapp');
   const [phoneLookup, setPhoneLookup] = useState('');
   const [statusError, setStatusError] = useState<string | null>(null);
   const [suggestedSlots, setSuggestedSlots] = useState<string[]>([]);
@@ -56,36 +78,55 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setSource(prefill?.source ?? 'PHONE');
-    setDate(prefill?.date ?? '2026-12-23');
+    setDate(prefill?.date ?? getTodayIso());
     setStartTime(prefill?.startTime ?? '14:00');
     setName('');
     setPhone('');
     setEmail('');
     setPhoneLookup('');
     setNotes('');
+    setPreferredChannel('whatsapp');
     setGuestCount(1);
     setStatusError(null);
     setSuggestedSlots([]);
-    const defaultSvc = services[0]?.id ?? '';
-    setServiceId(defaultSvc);
-    setParticipants([{ participantId: 'p-1', fullName: '', phone: '', serviceId: defaultSvc }]);
-  }, [open, prefill, services]);
+    const svc = prefill?.serviceId ?? defaultSvcId;
+    setServiceId(svc);
+    setParticipants([{ participantId: 'p-1', fullName: '', phone: '', serviceId: svc }]);
+  }, [open, prefill, defaultSvcId]);
 
-  const capacity = useMemo(
-    () => computeEffectiveMaxParticipants(resources, staff, DEFAULT_GROUP_BOOKING_CONFIG),
-    [resources, staff]
+  const selectedService = services.find((s) => s.id === serviceId);
+  const maxForSelectedService = useMemo(
+    () => Math.max(1, getMaxCapacityForService(serviceCapacities, serviceId)),
+    [serviceCapacities, serviceId]
   );
+
+  const liveAvailability = useMemo(() => {
+    if (!serviceId) return null;
+    return computeServiceAvailabilityAt({
+      serviceId,
+      date,
+      startTime,
+      durationMinutes: getEffectiveDurationMinutes(selectedService),
+      capacities: serviceCapacities,
+      bookings: allBookings,
+      services,
+    });
+  }, [serviceId, date, startTime, selectedService, serviceCapacities, allBookings, services]);
 
   const matchingCustomers = useMemo(() => {
     const q = phoneLookup.trim().toLowerCase();
     if (q.length < 2) return [];
+    const qDigits = normalizePhoneForMatch(q);
     return customers
-      .filter(
-        (c) =>
+      .filter((c) => {
+        const phoneNorm = c.phoneNormalized || normalizePhoneForMatch(c.phone);
+        return (
+          (qDigits.length >= 3 && phoneNorm.includes(qDigits)) ||
           c.phone.toLowerCase().includes(q) ||
           c.fullName.toLowerCase().includes(q) ||
           c.email.toLowerCase().includes(q)
-      )
+        );
+      })
       .slice(0, 4);
   }, [customers, phoneLookup]);
 
@@ -97,25 +138,29 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
   if (!open) return null;
 
   const applyCustomer = (c: CustomerRecord) => {
-    setName(c.fullName.replace(/\s*\(Sample\)|\s*\(Demo\)/gi, '').trim());
+    const cleaned = c.fullName.replace(/\s*\(Sample\)|\s*\(Demo\)/gi, '').trim();
+    setName(cleaned);
     setPhone(c.phone);
-    setEmail(c.email);
+    setEmail(c.email === 'pending@example.local' ? '' : c.email);
+    if (c.preferredChannel) setPreferredChannel(c.preferredChannel);
     setPhoneLookup('');
     setParticipants((prev) =>
-      prev.map((p, i) => (i === 0 ? { ...p, fullName: c.fullName, phone: c.phone } : p))
+      prev.map((p, i) => (i === 0 ? { ...p, fullName: cleaned, phone: c.phone } : p))
     );
   };
 
   const syncGuestCount = (next: number) => {
-    setGuestCount(next);
+    const clamped = Math.max(1, Math.min(next, 20));
+    setGuestCount(clamped);
+    setStatusError(null);
     setParticipants((prev) => {
       const out: ParticipantDraft[] = [];
-      for (let i = 0; i < next; i++) {
+      for (let i = 0; i < clamped; i++) {
         const curr = prev[i];
         out.push({
           participantId: `p-${i + 1}`,
-          fullName: i === 0 ? (curr?.fullName || name) : curr?.fullName ?? '',
-          phone: i === 0 ? (curr?.phone || phone) : curr?.phone ?? '',
+          fullName: i === 0 ? curr?.fullName || name : curr?.fullName ?? '',
+          phone: i === 0 ? curr?.phone || phone : curr?.phone ?? '',
           serviceId: curr?.serviceId || serviceId,
         });
       }
@@ -123,7 +168,21 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
     });
   };
 
-  const selectedService = services.find((s) => s.id === serviceId);
+  const handleServiceChange = (nextSvc: string) => {
+    setServiceId(nextSvc);
+    setStatusError(null);
+    setSuggestedSlots([]);
+    const maxNext = Math.max(1, getMaxCapacityForService(serviceCapacities, nextSvc));
+    setParticipants((prev) => {
+      const trimmed = prev.slice(0, maxNext);
+      return trimmed.map((p, idx) =>
+        idx === 0 || p.serviceId === serviceId ? { ...p, serviceId: nextSvc } : p
+      );
+    });
+    if (guestCount > maxNext) {
+      setGuestCount(maxNext);
+    }
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,58 +198,98 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
       serviceId: p.serviceId || serviceId,
     }));
 
-    const check = checkGroupSlotAvailability({
+    const alloc = allocateGroupCapacity({
       date,
       startTime,
-      participants: drafts,
+      items: drafts.map((d) => ({
+        participantId: d.participantId,
+        serviceId: d.serviceId,
+      })),
       services,
-      resources,
-      staff,
-      existingBookings: allBookings,
-      config: DEFAULT_GROUP_BOOKING_CONFIG,
+      capacities: serviceCapacities,
+      bookings: allBookings,
+      openingHours: businessProfile.openingHours,
     });
 
-    if (!check.available) {
-      setStatusError(check.reason ?? t('groupBooking.slotUnavailable', 'Selected slot is unavailable.'));
-      setSuggestedSlots(check.suggestedSlots);
+    if (!alloc.success) {
+      const suggestions = suggestAlternativeSlots({
+        serviceId,
+        targetDate: date,
+        preferredTime: startTime,
+        requestedUnits: drafts.filter((d) => d.serviceId === serviceId).length || 1,
+        durationMinutes: getEffectiveDurationMinutes(selectedService),
+        capacities: serviceCapacities,
+        bookings: allBookings,
+        services,
+        openingHours: businessProfile.openingHours,
+      });
+      const candidateTimes = Array.from(
+        new Set(
+          [
+            suggestions.nextAvailable?.startTime,
+            ...suggestions.laterSameDay.map((s) => s.startTime),
+            ...suggestions.earlierSameDay.map((s) => s.startTime),
+          ].filter((s): s is string => Boolean(s))
+        )
+      ).slice(0, 4);
+      setStatusError(
+        alloc.error ?? t('groupBooking.slotUnavailable', 'Insufficient room/station capacity for this time.')
+      );
+      setSuggestedSlots(candidateTimes);
       return;
     }
 
-    const built = buildGroupParticipants({ drafts, allocations: check.allocations, services });
-    const longestDuration = built.reduce((m, p) => Math.max(m, p.durationMinutes ?? 60), 60);
-    const firstAlloc = check.allocations[0];
+    const built = buildGroupParticipants({
+      drafts,
+      allocations: alloc.assignments.map((a) => ({
+        participantId: a.participantId,
+        serviceId: a.serviceId,
+        assignedResourceIds: [a.unitId],
+        assignedOperatorId: '',
+        assignedOperatorName: '',
+        startTime,
+        endTime: a.endTime,
+      })),
+      services,
+    });
+
+    const longestDuration = built.reduce(
+      (m, p) => Math.max(m, p.durationMinutes ?? getEffectiveDurationMinutes(selectedService)),
+      getEffectiveDurationMinutes(selectedService)
+    );
+    const wrapped = addMinutesWithDateWrap(date, startTime, longestDuration);
     const isGroup = built.length > 1;
     const audience: BookingAudience = isGroup ? 'ME_AND_ANOTHER' : 'JUST_ME';
-
-    // Respect optional staff/resource prefill from clicking a specific lane
-    const prefilledStaff = prefill?.staffId
-      ? staff.find((s) => s.id === prefill.staffId)
-      : undefined;
-    const prefilledResource = prefill?.resourceId
-      ? resources.find((r) => r.id === prefill.resourceId)
-      : undefined;
+    const unitLabelSummary =
+      alloc.assignments.length === 1
+        ? alloc.assignments[0].unitLabel
+        : `${alloc.assignments.length} units (${alloc.assignments
+            .map((a) => a.unitLabel)
+            .slice(0, 2)
+            .join(', ')}${alloc.assignments.length > 2 ? '…' : ''})`;
 
     const created = addBooking({
       serviceId: selectedService.id,
       serviceName: isGroup ? `${selectedService.name} (+${built.length - 1})` : selectedService.name,
       customerId: `cus-new-${Date.now()}`,
-      customerName: `${name.trim()} (Demo)`,
+      customerName: name.trim(),
       customerFirstName: name.trim().split(' ')[0],
       customerPhone: phone.trim(),
       customerEmail: email.trim() || 'pending@example.local',
       date,
+      endDate: wrapped.endDate,
       startTime,
-      endTime: addMinutesToTime24(startTime, longestDuration),
-      assignedStaffId: prefilledStaff?.id ?? firstAlloc?.assignedOperatorId ?? 'stf-01',
-      assignedStaffName: isGroup
-        ? `${check.allocations.length} assigned`
-        : prefilledStaff?.name ?? firstAlloc?.assignedOperatorName ?? 'Unassigned',
-      resourceName: isGroup
-        ? `${check.allocations.length} spaces held`
-        : prefilledResource?.name ?? firstAlloc?.assignedResourceIds[0] ?? selectedService.requiredResourceType,
+      endTime: wrapped.endTime,
+      assignedStaffId: '',
+      assignedStaffName: '',
+      resourceName: unitLabelSummary,
+      capacityUnitLabel: unitLabelSummary,
+      assignedUnitIds: alloc.assignments.map((a) => a.unitId),
       source,
       bookingStatus: source === 'WALK_IN' ? 'Confirmed' : 'Awaiting Deposit',
       paymentStatus: 'Pending',
+      manualPaymentStatus: 'Not requested',
+      preferredChannel,
       priceLabel:
         pricing.totalPriceETB !== null
           ? formatEtbPrice(pricing.totalPriceETB)
@@ -216,8 +315,8 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
     });
 
     pushToast(
-      t('notifications.bookingDemoCreated', 'Demo booking created'),
-      `${created.reference} · ${created.date} ${created.startTime} (${built.length} guest(s))`,
+      t('notifications.bookingDemoCreated', 'Booking created'),
+      `${created.reference} · ${created.date} ${created.startTime} (${built.length} guest${built.length > 1 ? 's' : ''})`,
       'success'
     );
     onCreated(created);
@@ -261,7 +360,7 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
                   : t('calWorkspace.quickBookingTitle', 'New Appointment')}
               </h2>
               <p className={`text-[11px] font-mono ltr-isolate ${isDark ? 'text-[#9EB2A3]' : 'text-[#777B73]'}`}>
-                {date} · {startTime} (Africa/Addis_Ababa · 24H)
+                {date} · {startTime} (24/7 · Africa/Addis_Ababa)
               </p>
             </div>
           </div>
@@ -379,27 +478,41 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
               <span className={labelClass}>{t('forms.service', 'Service')} *</span>
               <select
                 value={serviceId}
-                onChange={(e) => {
-                  const nextSvc = e.target.value;
-                  setServiceId(nextSvc);
-                  setParticipants((prev) =>
-                    prev.map((p, idx) =>
-                      idx === 0 || p.serviceId === serviceId ? { ...p, serviceId: nextSvc } : p
-                    )
-                  );
-                }}
+                onChange={(e) => handleServiceChange(e.target.value)}
                 className={inputClass}
               >
-                {services.map((s) => (
+                {activeServices.map((s) => (
                   <option key={s.id} value={s.id}>
                     {t(`services.items.${s.id}.name`, s.name)}
+                    {s.isVip ? ' (VIP)' : ''}
                   </option>
                 ))}
               </select>
             </label>
           </div>
 
-          {/* Date, 24H Start Time, Guests */}
+          {/* Live Service Capacity Banner */}
+          {liveAvailability && (
+            <div
+              className={`rounded-xl border px-3 py-2 flex items-center justify-between text-xs ${
+                liveAvailability.availableUnits > 0
+                  ? isDark
+                    ? 'border-[#65A84F]/40 bg-[#65A84F]/12 text-[#B8E6A5]'
+                    : 'border-[#65A84F]/40 bg-[#E9F3E5] text-[#234F29]'
+                  : 'border-[#C6655A]/45 bg-[#FCEAEA] text-[#8B2323]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 font-medium">
+                {selectedService?.isVip && <Sparkles className="h-3.5 w-3.5 text-[#C99B3B]" />}
+                {liveAvailability.displayName}
+              </span>
+              <span className="font-mono font-semibold tabular-nums ltr-isolate">
+                {liveAvailability.availableUnits} / {liveAvailability.activeUnits} free
+              </span>
+            </div>
+          )}
+
+          {/* Date, 24H Start Time, Guests bounded by real service capacity */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="space-y-1">
               <span className={labelClass}>{t('forms.date', 'Date')} *</span>
@@ -411,6 +524,7 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
                 onChange={(e) => {
                   setDate(e.target.value);
                   setStatusError(null);
+                  setSuggestedSlots([]);
                 }}
                 className={`${inputClass} font-mono`}
               />
@@ -422,24 +536,23 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
               onChange={(v) => {
                 setStartTime(v);
                 setStatusError(null);
+                setSuggestedSlots([]);
               }}
             />
             <label className="space-y-1">
               <span className={labelClass}>
-                {t('groupBooking.guestsLabel', 'Guests')} (max {capacity.effectiveMaxParticipants})
+                {t('groupBooking.guestsLabel', 'Guests')} (max {maxForSelectedService})
               </span>
               <select
-                value={guestCount}
+                value={Math.min(guestCount, maxForSelectedService)}
                 onChange={(e) => syncGuestCount(Number(e.target.value))}
                 className={inputClass}
               >
-                {Array.from({ length: capacity.effectiveMaxParticipants }, (_, i) => i + 1).map(
-                  (n) => (
-                    <option key={n} value={n}>
-                      {n} {t('groupBooking.guestsUnit', 'guests')}
-                    </option>
-                  )
-                )}
+                {Array.from({ length: maxForSelectedService }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? 'guest' : t('groupBooking.guestsUnit', 'guests')}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -497,7 +610,7 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
                       }
                       className={inputClass}
                     >
-                      {services.map((s) => (
+                      {activeServices.map((s) => (
                         <option key={s.id} value={s.id}>
                           {t(`services.items.${s.id}.name`, s.name)}
                         </option>
@@ -508,6 +621,37 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Preferred communication channel */}
+          <div className="space-y-1.5">
+            <span className={labelClass}>
+              {t('babs.comm.preferredChannel', 'Preferred communication channel')}
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'whatsapp', label: 'WhatsApp' },
+                  { id: 'telegram', label: 'Telegram' },
+                  { id: 'telephone', label: 'Phone' },
+                ] as Array<{ id: CommunicationChannel; label: string }>
+              ).map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setPreferredChannel(ch.id)}
+                  className={`rounded-xl border py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    preferredChannel === ch.id
+                      ? 'border-[#315B36] bg-[#315B36] text-white'
+                      : isDark
+                      ? 'border-white/12 bg-white/4 text-[#C4D3C7]'
+                      : 'border-[#E8E5DA] bg-white text-[#5C615B]'
+                  }`}
+                >
+                  {ch.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Notes */}
           <label className="block space-y-1">
@@ -536,6 +680,7 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
                       onClick={() => {
                         setStartTime(slot);
                         setStatusError(null);
+                        setSuggestedSlots([]);
                       }}
                       className="rounded-md border border-[#315B36]/40 bg-white px-2 py-0.5 font-mono text-[11px] text-[#203D2A] cursor-pointer ltr-isolate"
                     >
@@ -561,7 +706,7 @@ export const QuickBookingModal: React.FC<QuickBookingModalProps> = ({
             <span className="font-mono font-semibold ltr-isolate">
               {pricing.totalPriceETB !== null
                 ? formatEtbPrice(pricing.totalPriceETB)
-                : selectedService?.priceLabel ?? t('common.depositTbd', 'TBD')}
+                : selectedService?.priceLabel ?? 'TBD'}
             </span>
           </div>
 

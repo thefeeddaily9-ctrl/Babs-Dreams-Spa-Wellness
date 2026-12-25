@@ -210,7 +210,7 @@ export async function fetchBusinessSettingsMain(): Promise<LiveBusinessSettings 
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     return {
-      businessName: String(data.businessName ?? 'AURA Spa & Wellness'),
+      businessName: String(data.businessName ?? "Bab's Dreams"),
       location: String(data.location ?? ''),
       currency: 'ETB',
       timezone: 'Africa/Addis_Ababa',

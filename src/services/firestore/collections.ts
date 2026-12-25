@@ -30,4 +30,6 @@ export const COLLECTIONS = {
   orders: 'orders',
   inventoryMovements: 'inventoryMovements',
   shopSettings: 'shopSettings',
+  // Phase 1.08 Immutable Financial Ledger
+  financialLedger: 'financialLedger',
 } as const;

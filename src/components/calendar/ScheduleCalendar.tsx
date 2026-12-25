@@ -183,7 +183,7 @@ export const ScheduleCalendar: React.FC<{
                 <div key={d} className={`glass-light rounded-2xl p-3 flex flex-col gap-2 min-h-[220px] ${isSelected ? 'ring-1 ring-[#65A84F]/50' : ''}`}>
                   <button type="button" onClick={() => { setSelectedDate(d); setView('day'); }} className="text-start pb-2 border-b border-[#E8E5DA] cursor-pointer">
                     <p className="text-[11px] font-medium text-[#777B73]">{formatEditorialDate(d).split(',')[0]}</p>
-                    <p className="font-serif text-xl text-[#203D2A] tabular-nums ltr-isolate">{d.slice(-2)}</p>
+                    <p className="num-display text-lg font-semibold text-[#203D2A] ltr-isolate">{d.slice(-2)}</p>
                   </button>
                   {items.length === 0 ? (
                     <p className="text-[11px] text-[#777B73]/60 mt-2">{t('calendar.noEntries')}</p>

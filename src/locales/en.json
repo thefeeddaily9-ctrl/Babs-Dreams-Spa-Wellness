@@ -1,6 +1,6 @@
 {
   "common": {
-    "brandName": "AURA",
+    "brandName": "Bab's Dreams",
     "brandDescriptor": "SPA & WELLNESS",
     "locationShort": "Bole Atlas, Addis Ababa",
     "locationFull": "Bole Atlas, in front of Sapphire Hotel, Addis Ababa, Ethiopia.",
@@ -22,7 +22,7 @@
     "sampleNotice": "Phase 1 UI Preview · Fictional sample data for interface review only — not live business figures or real payments.",
     "backToWebsite": "Back to Public Website",
     "demoPreview": "Demo Preview · 24H",
-    "copyright": "AURA Spa & Wellness. All rights reserved.",
+    "copyright": "Bab's Dreams. All rights reserved.",
     "privacy": "Privacy Policy",
     "terms": "Terms and Conditions",
     "socialPending": "Social channels: Instagram / Facebook / TikTok (links to be added)",
@@ -37,7 +37,9 @@
     "previewSwitcher": "Preview",
     "devPreviewTitle": "Dev Preview Switcher",
     "devPreviewNote": "Development review only. Not real authentication. Removed in production.",
-    "language": "Language"
+    "language": "Language",
+    "next": "Next",
+    "gotIt": "Got it"
   },
   "navigation": {
     "home": "Home",
@@ -80,17 +82,21 @@
     "inventory": "Inventory",
     "orders": "Orders",
     "shopSettings": "Shop Settings",
-    "shopManagement": "Shop Management"
+    "shopManagement": "Shop Management",
+    "allBookings": "All Bookings",
+    "availableRooms": "Available Rooms & Stations",
+    "checkIn": "Check-in",
+    "financialLedger": "Financial Ledger"
   },
   "homepage": {
-    "heroEyebrow": "AURA SPA & WELLNESS",
+    "heroEyebrow": "Bab's Dreams SPA & WELLNESS",
     "heroHeading": "Rediscover Your Natural Balance.",
     "heroSubheading": "An intimate wellness destination where thoughtful treatments, warm natural spaces and attentive care come together.",
     "exploreServices": "Explore Our Services",
     "bookExperience": "Book Your Experience",
     "sanctuaryEyebrow": "The Sanctuary",
     "introHeading": "Your Space to Pause, Restore and Renew.",
-    "introBody": "At AURA, wellness is more than a treatment. It is time set aside for yourself. Experience thoughtful care, restorative spa treatments and personal attention in a calm, naturally illuminated setting.",
+    "introBody": "At Bab's Dreams, wellness is more than a treatment. It is time set aside for yourself. Experience thoughtful care, restorative spa treatments and personal attention in a calm, naturally illuminated setting.",
     "introMeta1": "Natural wood & warm lighting",
     "introMeta2": "Bole Atlas, Addis Ababa",
     "introMeta3": "24-hour scheduling",
@@ -107,7 +113,7 @@
     "thermalTitle": "Steam & Cedar Sauna",
     "thermalDesc": "Gentle enclosed steam and warm timber dry heat spaces designed with calm lighting and natural greenery.",
     "exploreWellness": "Explore Wellness Spaces",
-    "standardEyebrow": "The AURA Standard",
+    "standardEyebrow": "The Bab's Dreams Standard",
     "standardHeading": "Designed Around Calm & Trust",
     "why1Title": "Personalised Care",
     "why1Desc": "Every visit begins with thoughtful attention to your individual comfort and preferences.",
@@ -129,12 +135,15 @@
     "oppositeSapphire": "Bole Atlas · Opposite Sapphire Hotel",
     "mapPlaceholderTitle": "Interactive Map Placeholder",
     "mapPlaceholderDesc": "Exact coordinates and embedded directions for Bole Atlas, in front of Sapphire Hotel, Addis Ababa will be connected prior to launch.",
-    "parkingNote": "Parking & arrival notes to be confirmed"
+    "parkingNote": "Parking & arrival notes to be confirmed",
+    "openNow247Eyebrow": "24/7 Service",
+    "openNow247Title": "Open 24 Hours · 7 Days",
+    "openEveryDay": "Every Day"
   },
   "services": {
     "catalogueEyebrow": "Service Catalogue",
     "catalogueHeading": "Spa Treatments & Wellness Experiences",
-    "catalogueSub": "Explore all eight core AURA service categories. Final pricing, confirmed durations, and deposit rules remain configurable placeholders for Phase 2.",
+    "catalogueSub": "Explore all eight core Bab's Dreams service categories. Final pricing, confirmed durations, and deposit rules remain configurable placeholders for Phase 2.",
     "searchPlaceholder": "Search services...",
     "catMassage": "Massage",
     "catBath": "Bath & Thermal",
@@ -155,37 +164,49 @@
     "noMatchDesc": "Try clearing your search term or switching to another service category.",
     "showAll": "Show All Services",
     "items": {
-      "single-massage": {
-        "name": "Single Massage",
-        "short": "A calm, individually tailored massage session in a warm wood-lined private suite."
+      "single-body-massage": {
+        "name": "Single Body Massage",
+        "desc": "Dedicated individual full-body relaxation massage in a private room."
       },
-      "couples-massage": {
-        "name": "Couples Massage",
-        "short": "A shared sanctuary experience designed for two guests side by side in tranquil privacy."
+      "couple-body-massage": {
+        "name": "Couple Body Massage",
+        "desc": "Shared private massage suite designed for two guests simultaneously."
       },
-      "moroccan-bath": {
-        "name": "Moroccan Bath",
-        "short": "A warm bathing treatment experience presented inside a serene stone and green-plaster space."
+      "single-morocco": {
+        "name": "Single Morocco",
+        "desc": "Traditional individual Moroccan bath experience in a dedicated chamber."
       },
-      "steam": {
-        "name": "Steam",
-        "short": "A gentle, enclosed steam session offering calm warmth and quiet stillness."
+      "couple-morocco": {
+        "name": "Couple Morocco",
+        "desc": "Private Moroccan bath suite prepared for two guests together."
       },
-      "sauna": {
-        "name": "Sauna",
-        "short": "A warm timber-lined dry heat sanctuary with soft indirect lighting for unhurried rest."
+      "feet-massage": {
+        "name": "Feet Massage",
+        "desc": "Restorative foot massage session at a dedicated station."
       },
-      "manicure": {
-        "name": "Manicure",
-        "short": "Thoughtful hand and nail care performed inside our bright oak and stone lounge."
+      "woman-hair-dressing": {
+        "name": "Woman Hair Dressing",
+        "desc": "Standard women hair styling and dressing station."
       },
-      "pedicure": {
-        "name": "Pedicure",
-        "short": "Restorative foot and nail care in botanical-green seating surrounded by warm daylight."
+      "woman-hair-dressing-vip": {
+        "name": "Woman Hair Dressing VIP",
+        "desc": "Private VIP women hair styling room (strictly separate capacity)."
       },
-      "mens-hairstyling": {
-        "name": "Men's Hairstyling",
-        "short": "Refined men’s hairstyling and personal grooming in a contemporary wood-and-stone suite."
+      "women-pedicure": {
+        "name": "Women Pedicure",
+        "desc": "Standard women pedicure chair and nail care service."
+      },
+      "women-pedicure-vip": {
+        "name": "Women Pedicure VIP",
+        "desc": "Private VIP women pedicure room (strictly separate capacity)."
+      },
+      "men-pedicure": {
+        "name": "Men Pedicure",
+        "desc": "Standard men pedicure chair and grooming service."
+      },
+      "men-pedicure-vip": {
+        "name": "Men Pedicure VIP",
+        "desc": "Private VIP men pedicure room (strictly separate capacity)."
       }
     }
   },
@@ -213,12 +234,12 @@
     "confirmEyebrow": "Step 7 — Demo Confirmation",
     "confirmTitle": "Reservation Preview Recorded",
     "confirmSub": "This is a Phase 1 UI demonstration. No live booking or real payment has occurred.",
-    "nextSteps": "Next steps in production: verified deposit confirmation via Chapa or Telebirr will trigger your confirmed appointment receipt and reminder.",
+    "nextSteps": "Next steps in production: verified deposit confirmation via Manual Transfer or Telebirr will trigger your confirmed appointment receipt and reminder.",
     "viewPortal": "View Customer Portal (Demo)",
     "returnHome": "Return Home",
     "appointmentCard": "Appointment",
     "guestCard": "Guest Details",
-    "chapaTitle": "Chapa Checkout",
+    "chapaTitle": "Manual Transfer / Telebirr",
     "chapaDesc": "Future online card & local payment gateway.",
     "telebirrTitle": "Telebirr",
     "telebirrDesc": "Future mobile wallet integration.",
@@ -233,7 +254,7 @@
     "portalTitle": "Customer Portal",
     "portalSubtitle": "Guest Account Preview",
     "welcome": "Welcome Back, Selam",
-    "dashboardSub": "Preview of your private AURA guest dashboard. Sample records shown below.",
+    "dashboardSub": "Preview of your private Bab's Dreams guest dashboard. Sample records shown below.",
     "bookAgain": "Book Again",
     "nextAppt": "Next Appointment",
     "upcomingStatus": "Upcoming Status",
@@ -306,7 +327,7 @@
     "title": "Super Admin",
     "subtitle": "Management & CMS Console",
     "overviewTitle": "Executive Overview",
-    "overviewSub": "AURA Spa & Wellness platform overview — all metrics and charts below use SAMPLE DATA.",
+    "overviewSub": "Bab's Dreams platform overview — all metrics and charts below use SAMPLE DATA.",
     "totalBookings": "Total Bookings",
     "pendingPayments": "Pending Payments",
     "outstanding": "Outstanding",
@@ -409,7 +430,7 @@
     "languageHint": "Switches immediately without losing booking or form state. Time format stays strictly 24-hour.",
     "hapticsLabel": "Haptic Touch Feedback",
     "hapticsHint": "Gentle vibration feedback on supported mobile devices.",
-    "providersLabel": "Payment Providers (Chapa & Telebirr)"
+    "providersLabel": "Payment Providers (Manual Transfer & Telebirr)"
   },
   "auth": {
     "signInGoogle": "Continue with Google",
@@ -444,10 +465,10 @@
     "exploreSpaces": "Explore Spaces"
   },
   "shop": {
-    "eyebrow": "AURA Boutique",
+    "eyebrow": "Bab's Dreams Boutique",
     "title": "Cosmetics & Wellness Shop",
-    "subtitle": "Thoughtfully curated skincare, body care, and sanctuary products available directly from AURA.",
-    "boutiqueLabel": "AURA Boutique",
+    "subtitle": "Thoughtfully curated skincare, body care, and sanctuary products available directly from Bab's Dreams.",
+    "boutiqueLabel": "Bab's Dreams Boutique",
     "searchPlaceholder": "Search products...",
     "sortLabel": "Sort products",
     "sortNewest": "Newest",
@@ -456,7 +477,7 @@
     "resetFilters": "Reset filters",
     "loadError": "Unable to load shop products right now.",
     "emptyCatalogTitle": "Shop catalog preparing",
-    "emptyCatalogDesc": "Products managed by AURA Super Admin will appear here as soon as they are published with confirmed pricing.",
+    "emptyCatalogDesc": "Products managed by Bab's Dreams Super Admin will appear here as soon as they are published with confirmed pricing.",
     "noMatchesTitle": "No matching products",
     "noMatchesDesc": "Try clearing your search or selecting another category.",
     "imagePending": "Image pending",
@@ -503,11 +524,11 @@
     "checkoutTitle": "Checkout",
     "signInRequiredCheckout": "Sign in required to checkout",
     "signInCheckoutHeading": "Please sign in with Google to place an order.",
-    "shopPausedNotice": "The AURA shop is currently paused by management.",
+    "shopPausedNotice": "The Bab's Dreams shop is currently paused by management.",
     "contactInfo": "Contact Information",
     "phoneNotAutoVerifiedHint": "Google Sign-In does not verify phone numbers. Keep your reachable number updated.",
     "deliveryMethodHeading": "Delivery or Collection",
-    "collectionOption": "Collect at AURA Spa",
+    "collectionOption": "Collect at Bab's Dreams",
     "collectionLocationPending": "Collection location to be confirmed",
     "deliveryOptions": "Delivery",
     "deliveryOption": "Local Delivery",
@@ -518,7 +539,7 @@
     "landmark": "Landmark",
     "addressRequired": "City and area/street are required for delivery.",
     "paymentPreferenceHeading": "Payment Preference",
-    "paymentNotLiveHonestNote": "Online Chapa and Telebirr payments are not live yet (planned for Phase 4). Orders are created as Pending Payment / Unpaid.",
+    "paymentNotLiveHonestNote": "Online Manual Transfer and Telebirr payments are not live yet (planned for Phase 4). Orders are created as Pending Payment / Unpaid.",
     "payLaterVerify": "Select later / pending payment verification",
     "cashOnCollection": "Cash on collection (at the spa)",
     "customerNotesLabel": "Order Notes (Optional)",
@@ -536,12 +557,12 @@
     "noOrdersDesc": "You have not placed any product orders yet.",
     "statusTimeline": "Status Timeline",
     "adminProductsTitle": "Products Management",
-    "adminProductsSubtitle": "Create, manage drafts, upload product photography, and publish AURA products.",
+    "adminProductsSubtitle": "Create, manage drafts, upload product photography, and publish Bab's Dreams products.",
     "manageCategories": "Categories",
     "newProduct": "New Product",
     "editProduct": "Edit Product",
     "adminNoProductsTitle": "No products yet",
-    "adminNoProductsDesc": "Add your first AURA cosmetic or wellness product to start building the shop.",
+    "adminNoProductsDesc": "Add your first Bab's Dreams cosmetic or wellness product to start building the shop.",
     "product": "Product",
     "category": "Category",
     "priceETB": "Price (ETB)",
@@ -785,7 +806,7 @@
     "customerAndDelivery": "Customer & Delivery",
     "fulfillmentControls": "Fulfillment Controls",
     "internalNotes": "Internal Notes",
-    "onlinePaymentReadOnlyNote": "Online Chapa/Telebirr orders cannot be manually marked as PAID from fulfillment controls.",
+    "onlinePaymentReadOnlyNote": "Online Manual Transfer/Telebirr orders cannot be manually marked as PAID from fulfillment controls.",
     "updateFulfillment": "Update Fulfillment",
     "itemSnapshots": "Item Snapshots",
     "starterCatalogNotice": "Showing the 3 starter cosmetic products. You can adjust prices, details, and stock once saved to your catalog.",
@@ -867,8 +888,8 @@
     "bookingPolicy": "Booking Policy",
     "bookingPolicyBody": "Appointments follow strict 24-hour scheduling in the Africa/Addis_Ababa timezone. Online requests start in Requested or Awaiting Deposit status and are confirmed only once verified by our reception team or payment provider. Group reservations hold rooms and specialists together for every guest listed. Please inform us in advance if you need to reschedule or adjust your party size.",
     "contactPending": "Official phone and email details will appear here once finalized in management settings. Use Google Maps above for directions to our Bole Atlas location.",
-    "privacyBody": "AURA Spa & Wellness collects only the details needed to manage your appointments, boutique orders, and account access. Operator views are limited to assigned treatment details and never expose organizer payment data. You can manage your account details or request updates through our reception desk.",
-    "termsBody": "Prices and service durations displayed on this website reflect active catalog entries managed by AURA Spa & Wellness in Ethiopian Birr (ETB). Live online payment gateways (Chapa and Telebirr) are not yet activated; no payment is processed automatically until connected and confirmed.",
+    "privacyBody": "Bab's Dreams collects only the details needed to manage your appointments, boutique orders, and account access. Operator views are limited to assigned treatment details and never expose organizer payment data. You can manage your account details or request updates through our reception desk.",
+    "termsBody": "Prices and service durations displayed on this website reflect active catalog entries managed by Bab's Dreams in Ethiopian Birr (ETB). Live online payment gateways (Manual Transfer and Telebirr) are not yet activated; no payment is processed automatically until connected and confirmed.",
     "timezoneNote": "All schedules operate in Africa/Addis_Ababa (EAT) using strict 24-hour format."
   },
   "groupBooking": {
@@ -981,5 +1002,116 @@
     "lookupCustomer": "Find existing customer (name or phone)",
     "trySlot": "Try:",
     "estimatedTotal": "Estimated total"
+  },
+  "babs": {
+    "callToBook": "Call to Book",
+    "messageUs": "Message Us",
+    "howToBookEyebrow": "Simple Phone-Led Booking",
+    "howToBookTitle": "How to Book Your Visit",
+    "howToBookSub": "No account or online payment required. Call our reception team and we will guide you step by step.",
+    "step1Title": "Choose a Service",
+    "step1Desc": "Browse our services, durations, and configured ETB prices.",
+    "step2Title": "Call Reception",
+    "step2Desc": "Reach our desk during opening hours to check availability.",
+    "step3Title": "Agree Date & Time",
+    "step3Desc": "Pick your preferred 24-hour slot for one or more guests.",
+    "step4Title": "Receive Details",
+    "step4Desc": "Get booking and manual payment instructions via WhatsApp or Telegram.",
+    "step5Title": "Send Payment Proof",
+    "step5Desc": "Share your receipt screenshot in the same chat thread.",
+    "step6Title": "Confirmed Visit",
+    "step6Desc": "Reception verifies your proof manually and confirms your appointment.",
+    "phonePendingConfig": "Phone number to be confirmed",
+    "emailPendingConfig": "Email address to be confirmed",
+    "contactConfigNotice": "Reception phone, WhatsApp, and Telegram links will appear here once configured by management.",
+    "enquiryHelper": "This form submits a preview enquiry only. For fastest booking confirmation, please call reception during opening hours.",
+    "staffAccessEyebrow": "Bab's Dreams · Internal Team",
+    "staffSignInTitle": "Staff & Admin Sign-In",
+    "staffSignInSub": "Authorized receptionists, operators, and administrators only. Guests do not need an account to book.",
+    "openDashboard": "Open Workspace",
+    "navBusinessContact": "Business & Contact",
+    "navVipMembership": "VIP Members",
+    "navPaymentInstructions": "Payment Instructions",
+    "navTemplates": "Message Templates",
+    "navPaymentProofs": "Payment Proofs",
+    "customersSub": "Search by phone number, full name, or booking reference. No customer accounts required.",
+    "addCustomer": "Add Customer",
+    "customerAdded": "Customer added",
+    "searchCustomerPlaceholder": "Search name, phone, or BAB-... ref",
+    "phoneDupHint": "Matched automatically to prevent duplicates.",
+    "templates": {
+      "booking_details": "Booking Details",
+      "payment_instructions": "Payment Instructions",
+      "proof_received": "Proof Received",
+      "booking_confirmed": "Confirmed",
+      "reminder": "Reminder"
+    },
+    "comm": {
+      "heading": "Customer Communication",
+      "manualBadge": "Manual only",
+      "manualNotice": "Manual messaging — delivery is not tracked automatically. Every click or copy is logged locally for reception handoff.",
+      "messagePreview": "Message preview",
+      "openWhatsApp": "Open WhatsApp Chat",
+      "whatsappOpened": "WhatsApp chat prepared",
+      "whatsappUnavailable": "WhatsApp unavailable",
+      "phoneMissing": "Add valid phone",
+      "phoneMissingHint": "Valid guest phone number required for WhatsApp click-to-chat.",
+      "copyAndTelegram": "Copy & Open Telegram",
+      "copyForTelegram": "Copy for Telegram",
+      "copyMessage": "Copy Message",
+      "copyPaymentInstructions": "Copy Payment Instructions",
+      "copied": "Copied!",
+      "copiedTitle": "Copied to clipboard",
+      "copiedDesc": "Paste this message manually into WhatsApp or Telegram. Delivery is not tracked automatically.",
+      "recentLog": "Logged communication actions",
+      "preferredChannel": "Preferred communication channel",
+      "channel": "Channel"
+    },
+    "proof": {
+      "heading": "Payment Proof & Verification",
+      "awaitingReviewShort": "Proofs Review",
+      "policyNote": "Uploading a screenshot never confirms payment or the booking automatically. Staff must verify the transfer manually.",
+      "attachProof": "Attach Payment Screenshot / Receipt",
+      "newRecordTitle": "Record Immutable Payment Proof",
+      "fileRequired": "Please attach a screenshot or PDF receipt first.",
+      "txRefRequired": "Enter the transaction reference number to prevent duplicates.",
+      "invalidAmount": "Enter a valid non-negative ETB amount.",
+      "amountClaimed": "Claimed amount (ETB)",
+      "txRef": "Transaction ref *",
+      "notesPlaceholder": "Sender name or notes (optional)",
+      "saveProof": "Save Proof as Under Review",
+      "emptyForBooking": "No payment proofs uploaded for this booking yet.",
+      "reviewAction": "Review this proof",
+      "confirmOnVerify": "Also confirm booking when verifying payment",
+      "queueSubtitle": "Manual payment proof verification queue and reception payment ledger.",
+      "queueTab": "Proof Review Queue",
+      "ledgerTab": "Payment Ledger",
+      "queueEmpty": "No payment proofs have been submitted yet.",
+      "liveUploadNotice": "Live proof uploads require private Firebase Storage integration.",
+      "liveReviewNotice": "Live proof verification requires authenticated backend review."
+    }
+  },
+  "pwa": {
+    "installApp": "Install Bab's Dreams App",
+    "iosTitle": "Install on iPhone / iPad",
+    "iosSubtitle": "Add Bab's Dreams to your home screen for fast access.",
+    "iosStep1": "Tap the Share button in Safari",
+    "iosStep2": "Scroll down and choose \"Add to Home Screen\".",
+    "iosStep3": "Tap \"Add\" to launch in full screen."
+  },
+  "offline": {
+    "banner": "You are offline. Live bookings, payments, and availability require a connection.",
+    "bookingGuard": "You are currently offline. You can prepare this booking draft safely, but saving and payment confirmation are paused until your connection returns.",
+    "saveBlockedTitle": "Offline — cannot save yet",
+    "saveBlockedDesc": "Your draft is kept on this screen. Reconnect before saving the booking or recording payment.",
+    "reconnectToSave": "Reconnect to Save"
+  },
+  "bookingWizard": {
+    "step1": "Customer",
+    "step2": "Services",
+    "step3": "Schedule",
+    "step4": "Payment",
+    "step5": "Review",
+    "readyToSave": "Ready"
   }
 }

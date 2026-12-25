@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#203D2A" />
+    <title>Offline — Bab's Dreams</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100svh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: linear-gradient(155deg, #F5F1E7 0%, #EDE7D7 100%);
+        color: #203D2A;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid #DFD9C8;
+        border-radius: 24px;
+        padding: 36px 28px;
+        box-shadow: 0 20px 50px -24px rgba(32, 61, 42, 0.25);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 64px;
+        height: 64px;
+        border-radius: 20px;
+        background: #203D2A;
+        color: #D5AA55;
+        font-family: Georgia, serif;
+        font-size: 26px;
+        letter-spacing: 0.08em;
+        margin-bottom: 18px;
+      }
+      h1 {
+        font-family: Georgia, serif;
+        font-size: 28px;
+        font-weight: 500;
+        color: #203D2A;
+        margin-bottom: 10px;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #5C615B;
+        margin-bottom: 22px;
+      }
+      button {
+        min-height: 44px;
+        padding: 12px 24px;
+        border: none;
+        border-radius: 12px;
+        background: #203D2A;
+        color: #F5F1E7;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .note {
+        margin-top: 18px;
+        font-size: 12px;
+        color: #777B73;
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="badge">BD</div>
+      <h1>You are offline</h1>
+      <p>
+        Bab's Dreams requires a live connection to check 24/7 availability, confirm bookings, and verify payments. Private booking and financial records are never cached on this device.
+      </p>
+      <button type="button" id="retry-btn">Try Again</button>
+      <p class="note">Once your connection returns, tap Try Again to continue.</p>
+    </div>
+    <script>
+      document.getElementById('retry-btn').addEventListener('click', async function () {
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }
+        } catch (e) {}
+        window.location.replace('/');
+      });
+    </script>
+  </body>
+</html>

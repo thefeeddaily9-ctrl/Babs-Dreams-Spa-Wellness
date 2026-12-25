@@ -1,28 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Menu, MessageCircle, PhoneCall, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AuraLogo } from '@/src/components/common/AuraLogo';
 import { AuraButton } from '@/src/components/common/GlassMotion';
 import { LanguageSwitcher } from '@/src/components/common/LanguageSwitcher';
 import { AuraHoloFooter } from '@/src/components/footer/AuraHoloFooter';
-import { useCart } from '@/src/app/providers/CartProvider';
+import { PWAInstallButton } from '@/src/components/common/PWAInstallButton';
+import { useAura } from '@/src/app/providers/AuraProvider';
+import {
+  buildTelHref,
+  buildWhatsAppClickToChatUrl,
+  isRealConfiguredPhone,
+} from '@/src/services/business/businessConfig';
 import { triggerHaptic } from '@/src/utils/haptics';
 
 export const PublicLayout: React.FC = () => {
   const location = useLocation();
-  const { itemCount } = useCart();
+  const { businessProfile } = useAura();
   const { t } = useTranslation();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isHomeHero = location.pathname === '/';
+  const telHref = isRealConfiguredPhone(businessProfile.phoneNumber)
+    ? buildTelHref(businessProfile.phoneNumber)
+    : null;
+  const whatsappUrl = buildWhatsAppClickToChatUrl(
+    businessProfile.whatsappNumber,
+    "Hello Bab's Dreams, I would like to book an appointment."
+  );
 
   const navLinks = [
     { to: '/', label: t('navigation.home'), end: true },
     { to: '/services', label: t('navigation.services') },
-    { to: '/shop', label: t('navigation.shop') },
     { to: '/wellness', label: t('navigation.wellness') },
     { to: '/about', label: t('navigation.about') },
     { to: '/contact', label: t('navigation.contact') },
@@ -50,18 +62,23 @@ export const PublicLayout: React.FC = () => {
         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
       >
         <div
-          className={`mx-auto max-w-7xl rounded-2xl transition-all duration-300 px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4 lg:gap-6 ${
+          className={`mx-auto max-w-7xl rounded-2xl transition-all duration-300 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-6 ${
             overDarkHero ? 'glass-hero-nav text-[#F5F1E7]' : 'glass-light-strong text-[#292E29]'
           }`}
         >
-          {/* Start: AURA Wordmark */}
+          {/* Start: Bab's Dreams Wordmark (5-click discreet staff login entry) */}
           <AuraLogo
             tone={overDarkHero ? 'light' : 'dark'}
             showDescriptor
             enableStaffEntry
+            wordmarkClassName={
+              overDarkHero
+                ? 'font-bold bg-gradient-to-r from-[#F5DF9E] via-[#D5AA55] to-[#E6BE68] bg-clip-text text-transparent drop-shadow-[0_1px_1px_rgba(20,38,26,0.45)]'
+                : 'font-bold bg-gradient-to-r from-[#8F6519] via-[#B88628] to-[#9E701C] bg-clip-text text-transparent'
+            }
           />
 
-          {/* Center: Clean single-line navigation */}
+          {/* Center: Clean single-line public navigation */}
           <nav className="hidden lg:flex items-center gap-6" aria-label="Primary navigation">
             {navLinks.map((item) => (
               <NavLink
@@ -99,66 +116,63 @@ export const PublicLayout: React.FC = () => {
             ))}
           </nav>
 
-          {/* End: Language Switcher + Cart + Sign In + Book Action */}
+          {/* End: Language Switcher + Message Us + Call to Book */}
           <div className="hidden lg:flex items-center gap-3 shrink-0">
             <LanguageSwitcher tone={overDarkHero ? 'hero' : 'light'} />
-            <Link
-              to="/cart"
-              aria-label={t('shop.viewCart')}
-              onClick={() => triggerHaptic('light')}
-              className={`relative inline-flex items-center justify-center rounded-xl p-2 transition-colors ${
-                overDarkHero
-                  ? 'text-[#F5F1E7]/90 hover:bg-white/15'
-                  : 'text-[#203D2A] hover:bg-[#65A84F]/10'
-              }`}
-            >
-              <ShoppingBag className="h-4 w-4" />
-              {itemCount > 0 && (
-                <span className="absolute -top-0.5 -end-0.5 min-w-[16px] h-4 rounded-full bg-[#65A84F] text-white text-[10px] font-semibold flex items-center justify-center px-1 tabular-nums">
-                  {itemCount}
-                </span>
-              )}
-            </Link>
-            <Link
-              to="/login"
-              onClick={() => triggerHaptic('light')}
-              className={`text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors px-1 ${
-                overDarkHero
-                  ? 'text-[#F5F1E7]/90 hover:text-[#F5F1E7]'
-                  : 'text-[#292E29] hover:text-[#315B36]'
-              }`}
-            >
-              {t('navigation.signIn')}
-            </Link>
-            <Link to="/book">
-              <AuraButton
-                variant={overDarkHero ? 'glass' : 'primary'}
-                size="sm"
+            {whatsappUrl ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Message Bab's Dreams on WhatsApp"
+                title="Open WhatsApp chat with Bab's Dreams"
+                onClick={() => triggerHaptic('light')}
+                className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors px-2 py-1.5 rounded-xl ${
+                  overDarkHero
+                    ? 'text-[#F5F1E7]/90 hover:bg-white/12'
+                    : 'text-[#292E29] hover:bg-[#65A84F]/10 hover:text-[#315B36]'
+                }`}
               >
-                {t('common.bookAppointment')}
-              </AuraButton>
-            </Link>
+                <MessageCircle className="h-4 w-4" />
+                {t('babs.messageUs', 'Message Us')}
+              </a>
+            ) : (
+              <Link
+                to="/book#contact"
+                onClick={() => triggerHaptic('light')}
+                className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors px-2 py-1.5 rounded-xl ${
+                  overDarkHero
+                    ? 'text-[#F5F1E7]/90 hover:bg-white/12'
+                    : 'text-[#292E29] hover:bg-[#65A84F]/10 hover:text-[#315B36]'
+                }`}
+              >
+                <MessageCircle className="h-4 w-4" />
+                {t('babs.messageUs', 'Message Us')}
+              </Link>
+            )}
+            {telHref ? (
+              <a
+                href={telHref}
+                aria-label={`Call Bab's Dreams at ${businessProfile.phoneNumber}`}
+                onClick={() => triggerHaptic('light')}
+              >
+                <AuraButton variant={overDarkHero ? 'glass' : 'primary'} size="sm">
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  {t('babs.callToBook', 'Call to Book')}
+                </AuraButton>
+              </a>
+            ) : (
+              <Link to="/book#contact">
+                <AuraButton variant={overDarkHero ? 'glass' : 'primary'} size="sm">
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  {t('babs.callToBook', 'Call to Book')}
+                </AuraButton>
+              </Link>
+            )}
           </div>
 
-          {/* Mobile Controls: Cart + Language + Menu (>=44px touch targets) */}
+          {/* Mobile Controls: Language + Menu (>=44px touch targets) */}
           <div className="flex lg:hidden items-center gap-1 shrink-0">
-            <Link
-              to="/cart"
-              aria-label={t('shop.viewCart')}
-              onClick={() => triggerHaptic('light')}
-              className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-                overDarkHero
-                  ? 'text-[#F5F1E7] hover:bg-white/15'
-                  : 'text-[#203D2A] hover:bg-[#65A84F]/10'
-              }`}
-            >
-              <ShoppingBag className="h-[18px] w-[18px]" />
-              {itemCount > 0 && (
-                <span className="absolute top-1.5 end-1.5 min-w-[16px] h-4 rounded-full bg-[#65A84F] text-white text-[10px] font-semibold flex items-center justify-center px-1 tabular-nums">
-                  {itemCount}
-                </span>
-              )}
-            </Link>
             <LanguageSwitcher tone={overDarkHero ? 'hero' : 'light'} />
             <button
               type="button"
@@ -210,16 +224,44 @@ export const PublicLayout: React.FC = () => {
                 <LanguageSwitcher variant="segmented" className="w-full justify-between" />
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <Link to="/login" className="w-full">
-                  <AuraButton variant="secondary" className="w-full">
-                    {t('navigation.signIn')}
-                  </AuraButton>
-                </Link>
-                <Link to="/book" className="w-full">
-                  <AuraButton variant="primary" className="w-full">
-                    {t('common.bookNow')}
-                  </AuraButton>
-                </Link>
+                {whatsappUrl ? (
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="w-full">
+                    <AuraButton variant="secondary" className="w-full min-h-[44px]">
+                      <MessageCircle className="h-4 w-4" />
+                      {t('babs.messageUs', 'Message Us')}
+                    </AuraButton>
+                  </a>
+                ) : (
+                  <Link to="/book#contact" className="w-full">
+                    <AuraButton variant="secondary" className="w-full min-h-[44px]">
+                      <MessageCircle className="h-4 w-4" />
+                      {t('babs.messageUs', 'Message Us')}
+                    </AuraButton>
+                  </Link>
+                )}
+                {telHref ? (
+                  <a
+                    href={telHref}
+                    className="w-full"
+                    aria-label={`Call Bab's Dreams at ${businessProfile.phoneNumber}`}
+                    onClick={() => triggerHaptic('light')}
+                  >
+                    <AuraButton variant="primary" className="w-full min-h-[44px]">
+                      <PhoneCall className="h-4 w-4" />
+                      {t('babs.callToBook', 'Call to Book')}
+                    </AuraButton>
+                  </a>
+                ) : (
+                  <Link to="/book#contact" className="w-full">
+                    <AuraButton variant="primary" className="w-full min-h-[44px]">
+                      <PhoneCall className="h-4 w-4" />
+                      {t('babs.callToBook', 'Call to Book')}
+                    </AuraButton>
+                  </Link>
+                )}
+              </div>
+              <div className="mt-3">
+                <PWAInstallButton />
               </div>
             </motion.div>
           )}
@@ -239,7 +281,53 @@ export const PublicLayout: React.FC = () => {
       </main>
 
       {/* HoloMosaic Premium Public Footer (public routes only) */}
-      <AuraHoloFooter />
+      <div className="pb-20 lg:pb-0">
+        <AuraHoloFooter />
+      </div>
+
+      {/* Mobile Sticky Quick-Action Bar (safe-area aware, public site only) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-light-strong border-t border-[#E8E5DA] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md grid grid-cols-2 gap-2.5">
+          {whatsappUrl ? (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[46px] tactile-press items-center justify-center gap-1.5 rounded-xl border border-[#DDD8CC] bg-white/95 text-[#203D2A] text-xs font-semibold shadow-sm"
+            >
+              <MessageCircle className="h-4 w-4 text-[#315B36] shrink-0" />
+              <span className="truncate">{t('babs.messageUs', 'Message Us')}</span>
+            </a>
+          ) : (
+            <Link
+              to="/book#contact"
+              className="inline-flex min-h-[46px] tactile-press items-center justify-center gap-1.5 rounded-xl border border-[#DDD8CC] bg-white/95 text-[#203D2A] text-xs font-semibold shadow-sm"
+            >
+              <MessageCircle className="h-4 w-4 text-[#315B36] shrink-0" />
+              <span className="truncate">{t('babs.messageUs', 'Message Us')}</span>
+            </Link>
+          )}
+          {telHref ? (
+            <a
+              href={telHref}
+              aria-label={`Call Bab's Dreams at ${businessProfile.phoneNumber}`}
+              onClick={() => triggerHaptic('light')}
+              className="inline-flex min-h-[46px] tactile-press items-center justify-center gap-1.5 rounded-xl bg-[#203D2A] text-[#F5F1E7] text-xs font-semibold shadow-sm"
+            >
+              <PhoneCall className="h-4 w-4 text-[#D5AA55] shrink-0" />
+              <span className="truncate">{t('babs.callToBook', 'Call to Book')}</span>
+            </a>
+          ) : (
+            <Link
+              to="/book#contact"
+              className="inline-flex min-h-[46px] tactile-press items-center justify-center gap-1.5 rounded-xl bg-[#203D2A] text-[#F5F1E7] text-xs font-semibold shadow-sm"
+            >
+              <PhoneCall className="h-4 w-4 text-[#D5AA55] shrink-0" />
+              <span className="truncate">{t('babs.callToBook', 'Call to Book')}</span>
+            </Link>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

@@ -34,7 +34,7 @@ export const SummaryCard: React.FC<{
 }> = ({ label, value, hint, className = '' }) => (
   <div className={`glass-light rounded-2xl p-5 flex flex-col justify-between text-start ${className}`}>
     <span className="text-xs font-medium text-[#777B73] tracking-wide">{label}</span>
-    <span className="mt-2 font-serif text-3xl font-medium text-[#203D2A] tabular-nums leading-none">
+    <span className="mt-2 num-display text-2xl sm:text-[1.75rem] font-semibold text-[#203D2A] leading-none ltr-isolate">
       {value}
     </span>
     {hint && <span className="mt-2 text-[11px] text-[#777B73]">{hint}</span>}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -8,22 +8,28 @@ import {
   FacebookIcon,
   GoogleMapsIcon,
   InstagramIcon,
+  TelegramIcon,
   TikTokIcon,
   WhatsAppIcon,
 } from '@/src/components/common/BrandIcons';
 import { Modal } from '@/src/components/common/UiPrimitives';
 import { useAura } from '@/src/app/providers/AuraProvider';
+import {
+  buildTelHref,
+  buildTelegramContactUrl,
+  buildWhatsAppClickToChatUrl,
+  isRealConfiguredEmail,
+  isRealConfiguredPhone,
+  isRealConfiguredTelegram,
+  OFFICIAL_MAPS_URL,
+} from '@/src/services/business/businessConfig';
 import { formatTimeRange24 } from '@/src/utils/timeFormat';
-import { HoloMosaic } from './HoloMosaic';
+
+const LazyHoloMosaic = lazy(() =>
+  import('./HoloMosaic').then((m) => ({ default: m.HoloMosaic }))
+);
 
 type PolicyKey = 'privacy' | 'terms' | 'booking';
-
-function isConfiguredContact(val: string | undefined): boolean {
-  if (!val) return false;
-  const trimmed = val.trim().toLowerCase();
-  if (!trimmed) return false;
-  return !trimmed.includes('to be confirmed') && !trimmed.includes('pending');
-}
 
 function isValidExternalUrl(url: string | undefined): boolean {
   if (!url) return false;
@@ -31,9 +37,30 @@ function isValidExternalUrl(url: string | undefined): boolean {
 }
 
 export const AuraHoloFooter: React.FC = () => {
-  const { cms, services } = useAura();
+  const { cms, businessProfile, services } = useAura();
   const { t } = useTranslation();
   const [activePolicy, setActivePolicy] = useState<PolicyKey | null>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const [mountMosaic, setMountMosaic] = useState(false);
+
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setMountMosaic(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setMountMosaic(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const activeServices = useMemo(
     () => services.filter((s) => s.active).slice(0, 8),
@@ -43,23 +70,35 @@ export const AuraHoloFooter: React.FC = () => {
   const navLinks = [
     { to: '/', label: t('navigation.home') },
     { to: '/services', label: t('navigation.services') },
-    { to: '/shop', label: t('navigation.shop') },
     { to: '/wellness', label: t('navigation.wellness') },
     { to: '/about', label: t('navigation.about') },
     { to: '/contact', label: t('navigation.contact') },
-    { to: '/book', label: t('common.bookAppointment') },
-    { to: '/login', label: t('navigation.signIn') },
+    { to: '/book', label: t('babs.howToBookTitle', 'How to Book') },
   ];
 
-  const mapsUrl = isValidExternalUrl(cms.googleMapsUrl)
+  const mapsUrl = isValidExternalUrl(businessProfile.googleMapsUrl)
+    ? businessProfile.googleMapsUrl
+    : isValidExternalUrl(cms.googleMapsUrl)
     ? cms.googleMapsUrl
-    : 'https://maps.app.goo.gl/sBC1epR4XqYZsJGbA';
+    : OFFICIAL_MAPS_URL;
+
+  const phoneOk = isRealConfiguredPhone(businessProfile.phoneNumber);
+  const telHref = phoneOk ? buildTelHref(businessProfile.phoneNumber) : null;
+  const whatsappUrl = buildWhatsAppClickToChatUrl(
+    businessProfile.whatsappNumber,
+    "Hello Bab's Dreams, I would like to book an appointment."
+  );
+  const telegramUrl = isRealConfiguredTelegram(businessProfile.telegramHandle)
+    ? buildTelegramContactUrl(businessProfile.telegramHandle)
+    : null;
+  const emailOk = isRealConfiguredEmail(businessProfile.email);
 
   const socialItems = [
     { key: 'instagram', label: 'Instagram', url: cms.socialLinks.instagram, Icon: InstagramIcon },
     { key: 'tiktok', label: 'TikTok', url: cms.socialLinks.tiktok, Icon: TikTokIcon },
     { key: 'facebook', label: 'Facebook', url: cms.socialLinks.facebook, Icon: FacebookIcon },
-    { key: 'whatsapp', label: 'WhatsApp', url: cms.socialLinks.whatsapp, Icon: WhatsAppIcon },
+    { key: 'whatsapp', label: 'WhatsApp', url: whatsappUrl ?? '', Icon: WhatsAppIcon },
+    { key: 'telegram', label: 'Telegram', url: telegramUrl ?? '', Icon: TelegramIcon },
   ].filter((item) => isValidExternalUrl(item.url));
 
   const policyContent = useMemo(() => {
@@ -82,36 +121,41 @@ export const AuraHoloFooter: React.FC = () => {
     };
   }, [activePolicy, t]);
 
-  const monFri = cms.openingHours[0];
-  const sat = cms.openingHours[5];
-  const sun = cms.openingHours[6];
+  const hours = businessProfile.openingHours;
+  const monFri = hours[0];
+  const sat = hours[5];
+  const sun = hours[6];
 
   return (
-    <footer className="relative mt-20 overflow-hidden bg-[#182e1f] text-[#F5F1E7] lg:min-h-[600px] flex flex-col">
+    <footer ref={footerRef} className="relative mt-20 overflow-hidden bg-[#182e1f] text-[#F5F1E7] lg:min-h-[600px] flex flex-col">
       {/* Golden LED Top Hairline */}
       <div className="relative z-20 h-[2px] w-full led-glow-line shrink-0" aria-hidden="true" />
 
-      {/* Layer 1: HoloMosaic WebGL2 Canvas */}
+      {/* Layer 1: HoloMosaic WebGL2 Canvas (lazy-mounted when near viewport) */}
       <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
-        <HoloMosaic
-          color="#4b7b02"
-          metalColor="#eab308"
-          spectrum="full"
-          tileSize={1}
-          gap={0.08}
-          scatter={0.3}
-          tilt={0.35}
-          saturation={0.1}
-          intensity={1.25}
-          ripple={0.6}
-          glitter={0.85}
-          sheen={0.8}
-          grain={0.08}
-          speed={0.5}
-          intro={true}
-          mouseInteraction={true}
-          flipOnClick={true}
-        />
+        {mountMosaic && (
+          <Suspense fallback={null}>
+            <LazyHoloMosaic
+              color="#4b7b02"
+              metalColor="#eab308"
+              spectrum="full"
+              tileSize={1}
+              gap={0.08}
+              scatter={0.3}
+              tilt={0.35}
+              saturation={0.1}
+              intensity={1.25}
+              ripple={0.6}
+              glitter={0.85}
+              sheen={0.8}
+              grain={0.08}
+              speed={0.5}
+              intro={true}
+              mouseInteraction={true}
+              flipOnClick={true}
+            />
+          </Suspense>
+        )}
       </div>
 
       {/* Layer 2: Translucent Botanical Dark Readability Overlay */}
@@ -121,9 +165,9 @@ export const AuraHoloFooter: React.FC = () => {
       />
 
       {/* Layer 3: Structured Footer Content */}
-      <div className="relative z-20 flex-1 flex flex-col justify-between mx-auto w-full max-w-7xl px-5 sm:px-6 lg:px-8 pt-14 pb-10 lg:pt-20 lg:pb-12 text-start">
-        {/* Top subtle positioning strip */}
-        <div className="mb-12 pb-8 border-b border-white/14 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <div className="relative z-20 flex-1 flex flex-col justify-between mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-8 lg:pt-20 lg:pb-12 text-start">
+        {/* Top positioning strip */}
+        <div className="mb-8 sm:mb-12 pb-6 sm:pb-8 border-b border-white/14 flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6">
           <div className="space-y-3 max-w-2xl">
             <AuraLogo tone="light" showDescriptor size="lg" enableStaffEntry />
             <p className="text-sm sm:text-base text-[#F5F1E7]/85 leading-relaxed">
@@ -131,18 +175,29 @@ export const AuraHoloFooter: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {telHref ? (
+              <a
+                href={telHref}
+                aria-label={`Call Bab's Dreams at ${businessProfile.phoneNumber}`}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#D5AA55] hover:bg-[#c99b42] text-[#172c1e] px-5 py-2.5 min-h-[44px] text-xs font-semibold tracking-wide transition-colors"
+              >
+                <span>{t('babs.callToBook', 'Call to Book')}</span>
+                <ArrowUpRight className="h-4 w-4 rtl:rotate-[-90deg]" />
+              </a>
+            ) : (
+              <Link
+                to="/book#contact"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#D5AA55] hover:bg-[#c99b42] text-[#172c1e] px-5 py-2.5 min-h-[44px] text-xs font-semibold tracking-wide transition-colors"
+              >
+                <span>{t('babs.callToBook', 'Call to Book')}</span>
+                <ArrowUpRight className="h-4 w-4 rtl:rotate-[-90deg]" />
+              </Link>
+            )}
             <Link
-              to="/book"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#D5AA55] hover:bg-[#c99b42] text-[#172c1e] px-5 py-2.5 min-h-[44px] text-xs font-semibold tracking-wide transition-colors"
-            >
-              <span>{t('common.bookAppointment')}</span>
-              <ArrowUpRight className="h-4 w-4 rtl:rotate-[-90deg]" />
-            </Link>
-            <Link
-              to="/shop"
+              to="/services"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-white/12 hover:bg-white/20 border border-white/22 text-[#F5F1E7] px-5 py-2.5 min-h-[44px] text-xs font-medium backdrop-blur-md transition-colors"
             >
-              <span>{t('navigation.shop')}</span>
+              <span>{t('navigation.services')}</span>
             </Link>
           </div>
         </div>
@@ -156,7 +211,7 @@ export const AuraHoloFooter: React.FC = () => {
             </h3>
             <p className="text-sm text-[#F5F1E7]/82 leading-relaxed max-w-sm flex items-start gap-2.5">
               <MapPin className="h-4 w-4 text-[#D5AA55] shrink-0 mt-0.5" />
-              <span>{cms.locationLabel || t('common.locationFull')}</span>
+              <span>{businessProfile.locationLabel || t('common.locationFull')}</span>
             </p>
             <a
               href={mapsUrl}
@@ -174,17 +229,17 @@ export const AuraHoloFooter: React.FC = () => {
                 <span>{t('homepage.openingHoursLabel')}</span>
               </p>
               {monFri && (
-                <p className="font-mono tabular-nums ltr-isolate text-start">
+                <p className="font-sans font-medium tracking-[0.01em] tabular-nums ltr-isolate text-start">
                   Mon–Fri — {formatTimeRange24(monFri.open, monFri.close)}
                 </p>
               )}
               {sat && (
-                <p className="font-mono tabular-nums ltr-isolate text-start">
+                <p className="font-sans font-medium tracking-[0.01em] tabular-nums ltr-isolate text-start">
                   Sat — {formatTimeRange24(sat.open, sat.close)}
                 </p>
               )}
               {sun && (
-                <p className="font-mono tabular-nums ltr-isolate text-start">
+                <p className="font-sans font-medium tracking-[0.01em] tabular-nums ltr-isolate text-start">
                   Sun — {formatTimeRange24(sun.open, sun.close)}
                 </p>
               )}
@@ -235,25 +290,25 @@ export const AuraHoloFooter: React.FC = () => {
               {t('navigation.contactHeading')}
             </h3>
             <div className="space-y-2.5 text-sm text-[#F5F1E7]/85">
-              {isConfiguredContact(cms.contactPhone) && (
+              {telHref && (
                 <a
-                  href={`tel:${cms.contactPhone.replace(/[^+\d]/g, '')}`}
+                  href={telHref}
                   className="flex items-center gap-2 hover:text-[#D5AA55] transition-colors"
                 >
                   <Phone className="h-3.5 w-3.5 text-[#D5AA55] shrink-0" />
-                  <span className="ltr-isolate">{cms.contactPhone}</span>
+                  <span className="ltr-isolate">{businessProfile.phoneNumber}</span>
                 </a>
               )}
-              {isConfiguredContact(cms.contactEmail) && (
+              {emailOk && (
                 <a
-                  href={`mailto:${cms.contactEmail}`}
+                  href={`mailto:${businessProfile.email}`}
                   className="flex items-center gap-2 hover:text-[#D5AA55] transition-colors"
                 >
                   <Mail className="h-3.5 w-3.5 text-[#D5AA55] shrink-0" />
-                  <span className="ltr-isolate truncate">{cms.contactEmail}</span>
+                  <span className="ltr-isolate truncate">{businessProfile.email}</span>
                 </a>
               )}
-              {!isConfiguredContact(cms.contactPhone) && !isConfiguredContact(cms.contactEmail) && (
+              {!telHref && !emailOk && !whatsappUrl && !telegramUrl && (
                 <p className="text-xs text-[#F5F1E7]/72 leading-relaxed">
                   {t('footer.contactPending')}
                 </p>
@@ -319,7 +374,7 @@ export const AuraHoloFooter: React.FC = () => {
         open={Boolean(activePolicy)}
         onClose={() => setActivePolicy(null)}
         title={policyContent?.title ?? ''}
-        subtitle="AURA Spa & Wellness — Addis Ababa"
+        subtitle="Bab's Dreams — Addis Ababa"
       >
         <p className="text-sm text-[#292E29] leading-relaxed whitespace-pre-line">
           {policyContent?.body}

@@ -205,7 +205,7 @@ export const AuraInsightMeter: React.FC<AuraInsightMeterProps> = ({
               })}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
-              <span className="font-serif text-2xl font-medium text-[#203D2A] leading-none tabular-nums ltr-isolate">
+              <span className="num-display text-xl sm:text-[1.35rem] font-semibold text-[#203D2A] leading-none ltr-isolate">
                 {activeSegment
                   ? activeSegment.displayValue ?? activeSegment.value
                   : `${percent}%`}

@@ -319,29 +319,52 @@ service cloud.firestore {
           'amountPaidETB', 'remainingBalanceETB', 'customerNotes', 'internalNotes',
           'isGroupBooking', 'bookingAudience', 'participantCount', 'participants',
           'idempotencyKey',
+          'requestStatus', 'financialPaymentState', 'totalAmountMinor', 'verifiedPaidMinor',
+          'alternativePhone', 'holdExpiresAt', 'confirmedAt', 'checkedInAt', 'checkedInBy',
+          'completedAt', 'endDate', 'capacityUnitLabel', 'assignedUnitIds', 'rescheduleHistory',
           'createdByUid', 'createdAt', 'updatedAt'
         ])
         && data.bookingReference is string && data.bookingReference.size() <= 48
         && isValidId(data.customerUid)
         && isOptString(data, 'customerNameSnapshot', 120)
         && isOptString(data, 'customerPhoneSnapshot', 32)
+        && isOptString(data, 'alternativePhone', 32)
         && isOptString(data, 'customerEmailSnapshot', 200)
         && isOptList(data, 'serviceIds', 10)
         && isOptList(data, 'serviceNameSnapshots', 10)
         && isValidIsoDate(data.bookingDate)
+        && (!('endDate' in data) || data.endDate == null || isValidIsoDate(data.endDate))
         && isValidTime24(data.startTime)
         && isValidTime24(data.endTime)
         && isOptList(data, 'assignedStaffUids', 10)
         && isOptList(data, 'resourceIds', 10)
+        && isOptList(data, 'assignedUnitIds', 12)
+        && isOptString(data, 'capacityUnitLabel', 160)
+        && isOptList(data, 'rescheduleHistory', 30)
         && (!('isGroupBooking' in data) || data.isGroupBooking is bool)
         && (!('bookingAudience' in data) || data.bookingAudience in ['JUST_ME', 'ME_AND_ANOTHER', 'OTHER_PEOPLE'])
         && (!('participantCount' in data) || (data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 12))
         && isOptList(data, 'participants', 12)
         && isOptString(data, 'idempotencyKey', 128)
-        && data.bookingSource in ['ONLINE', 'PHONE', 'WALK_IN', 'ADMIN']
+        && (!('requestStatus' in data) || data.requestStatus in [
+          'DRAFT', 'PAYMENT_PENDING', 'PROOF_RECEIVED', 'PAYMENT_UNDER_REVIEW',
+          'PAYMENT_DISCREPANCY', 'PAYMENT_VERIFIED', 'CONFIRMED', 'EXPIRED', 'CANCELLED'
+        ])
+        && (!('financialPaymentState' in data) || data.financialPaymentState in [
+          'NOT_PAID', 'PROOF_RECEIVED', 'UNDER_REVIEW', 'PARTIALLY_PAID', 'PAID',
+          'REJECTED', 'DISCREPANCY', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'
+        ])
+        && (!('totalAmountMinor' in data) || data.totalAmountMinor == null || (data.totalAmountMinor is int && data.totalAmountMinor >= 0))
+        && (!('verifiedPaidMinor' in data) || data.verifiedPaidMinor == null || (data.verifiedPaidMinor is int && data.verifiedPaidMinor >= 0))
+        && isOptString(data, 'holdExpiresAt', 32)
+        && isOptString(data, 'confirmedAt', 32)
+        && isOptString(data, 'checkedInAt', 32)
+        && isOptString(data, 'checkedInBy', 128)
+        && isOptString(data, 'completedAt', 32)
+        && data.bookingSource in ['ONLINE', 'PHONE', 'TELEPHONE', 'WALK_IN', 'ADMIN']
         && data.bookingStatus in [
-          'PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN',
-          'IN_SERVICE', 'COMPLETED', 'CANCELLED', 'NO_SHOW'
+          'PENDING', 'PENDING_PAYMENT', 'PAYMENT_PENDING', 'CONFIRMED', 'CHECKED_IN',
+          'IN_SERVICE', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'EXPIRED'
         ]
         && data.paymentStatus in [
           'UNPAID', 'PENDING', 'DEPOSIT_PAID', 'PARTIALLY_PAID',
@@ -925,6 +948,48 @@ service cloud.firestore {
       allow create, update: if isValidId(settingId)
         && hasStaffPermission('manage_shop_settings')
         && isValidShopSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. PHASE 1.08 IMMUTABLE DIGITAL FINANCIAL LEDGER
+    // -----------------------------------------------------------------------
+    // Strictly backend-written via trusted Cloud Functions; NEVER editable or deletable by clients.
+    // Read access restricted to finance-authorized roles (Super Admin, Manager/Admin, Accountant).
+    match /financialLedger/{entryId} {
+      allow get: if isValidId(entryId) && isFinanceAuthorized();
+      allow list: if isFinanceAuthorized();
+      allow create, update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. PHASE 3–5 PRIVATE BANK SETTINGS & PAYMENT PROOF METADATA
+    // -----------------------------------------------------------------------
+    // Bank account numbers and payment instructions are NEVER publicly readable.
+    // Receptionists, accountants, managers, and super admins may read; only Super Admin writes.
+    match /paymentSettings/{settingId} {
+      allow get: if isValidId(settingId) && (isReceptionOrAbove() || isFinanceAuthorized());
+      allow list: if isReceptionOrAbove() || isFinanceAuthorized();
+      allow create, update: if isValidId(settingId)
+        && isSuperAdmin()
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Payment screenshot proof metadata: strictly staff read, backend-only write, never deleted.
+    match /paymentProofs/{proofId} {
+      allow get: if isValidId(proofId) && (isReceptionOrAbove() || isFinanceAuthorized());
+      allow list: if isReceptionOrAbove() || isFinanceAuthorized();
+      allow create, update, delete: if false;
+    }
+
+    // Service capacity configuration (Bab's Dreams 11 services; Super Admin / Manager writes)
+    match /serviceCapacities/{capacityId} {
+      allow get: if isValidId(capacityId) && isAnyActiveStaff();
+      allow list: if isAnyActiveStaff();
+      allow create, update: if isValidId(capacityId)
+        && isManagerOrAdmin()
         && incoming().updatedAt == request.time;
       allow delete: if false;
     }

@@ -10,6 +10,7 @@ interface AuraLogoProps {
   size?: 'sm' | 'md' | 'lg';
   enableStaffEntry?: boolean;
   className?: string;
+  wordmarkClassName?: string;
 }
 
 /**
@@ -23,6 +24,7 @@ export const AuraLogo: React.FC<AuraLogoProps> = ({
   size = 'md',
   enableStaffEntry = true,
   className = '',
+  wordmarkClassName,
 }) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -62,10 +64,10 @@ export const AuraLogo: React.FC<AuraLogoProps> = ({
 
   const sizeClass =
     size === 'lg'
-      ? 'text-[1.75rem] tracking-[0.26em]'
+      ? 'text-[1.7rem] tracking-[0.06em]'
       : size === 'sm'
-      ? 'text-[1.05rem] tracking-[0.22em]'
-      : 'text-[1.35rem] tracking-[0.24em]';
+      ? 'text-[1.05rem] tracking-[0.05em]'
+      : 'text-[1.3rem] tracking-[0.06em]';
 
   const colorClass = tone === 'light' ? 'text-[#F5F1E7]' : 'text-[#203D2A]';
   const subColorClass = tone === 'light' ? 'text-[#D5AA55]' : 'text-[#315B36]';
@@ -74,17 +76,19 @@ export const AuraLogo: React.FC<AuraLogoProps> = ({
     <button
       type="button"
       onClick={handleClick}
-      aria-label="AURA Spa & Wellness"
+      aria-label="Bab's Dreams"
       className={`group inline-flex flex-col items-start text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D5AA55] rounded-md whitespace-nowrap shrink-0 cursor-pointer tactile-press ${className}`}
     >
       <span
         dir="ltr"
-        className={`font-serif font-semibold leading-none transition-opacity duration-200 group-hover:opacity-80 ${sizeClass} ${colorClass}`}
+        className={`font-serif leading-none transition-opacity duration-200 group-hover:opacity-80 ${sizeClass} ${
+          wordmarkClassName ?? `font-semibold ${colorClass}`
+        }`}
       >
-        AURA
+        Bab&apos;s Dreams
       </span>
       {showDescriptor && (
-        <span className={`mt-1 text-[0.6rem] font-sans font-medium tracking-[0.2em] uppercase leading-none ${subColorClass}`}>
+        <span className={`mt-1 text-[0.58rem] font-sans font-medium tracking-[0.18em] uppercase leading-none ${subColorClass}`}>
           {t('common.brandDescriptor')}
         </span>
       )}

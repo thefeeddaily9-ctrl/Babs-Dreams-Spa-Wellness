@@ -372,6 +372,30 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["key", "updatedAt"]
+    },
+    "FinancialLedgerEntry": {
+      "title": "FinancialLedgerEntry",
+      "description": "Immutable financial transaction ledger entry stored in exact integer ETB minor units (1 ETB = 100 santim).",
+      "type": "object",
+      "properties": {
+        "transactionReference": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["PAYMENT_RECEIVED", "REFUND_ISSUED", "EXPENSE_RECORDED", "ADJUSTMENT", "REVERSAL"] },
+        "amountMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ETB"] },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "bookingReference": { "type": "string", "maxLength": 48 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "paymentChannel": { "type": "string", "maxLength": 80 },
+        "externalReference": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["POSTED", "PENDING", "REVERSED"] },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "relatedEntryId": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionReference", "type", "amountMinor", "currency", "description", "status", "recordedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -395,6 +419,7 @@
     "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Recipient-scoped notifications." },
     "/analyticsEvents/{eventId}": { "schema": { "$ref": "#/entities/AnalyticsEvent" }, "description": "Privacy-safe non-PII analytics events." },
     "/resourceReservations/{reservationId}": { "schema": { "$ref": "#/entities/ResourceReservation" }, "description": "Future Phase 3 reservation locks." },
-    "/systemSettings/{settingId}": { "schema": { "$ref": "#/entities/SystemSetting" }, "description": "Restricted internal configuration." }
+    "/systemSettings/{settingId}": { "schema": { "$ref": "#/entities/SystemSetting" }, "description": "Restricted internal configuration." },
+    "/financialLedger/{entryId}": { "schema": { "$ref": "#/entities/FinancialLedgerEntry" }, "description": "Immutable financial transaction ledger (backend-written only, read restricted to finance/admin roles)." }
   }
 }
